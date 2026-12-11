@@ -38,9 +38,11 @@
 - [x] Authorization-first bounded batch execution API with whole-batch preflight, stable job/attempt IDs, sequential dispatch, progress callbacks, cancellation, and durable attempt/receipt retrieval.
 - [ ] Tamper-evident signed audit chain, multi-host coordination, and deployment-specific recovery qualification.
 - [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
+- [x] Bounded, versioned in-process intake adapters for production HTTP, NUMA-aware, and Chaos Crawler observations; source-specific validation, provenance, deduplication and capacity rejection.
+- [ ] Live source connectors and schema conformance tests against each crawler repository.
+- [ ] Durable bounded crawler observation queue and operator-reviewed asset inventory promotion.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
 - [ ] Synthetic protocol corpus and fuzzing harness.
 - [ ] Adaptive ranking with offline evaluation.
-- [x] Isolated local HTTP(S) integration fixtures for transport limits, redirects, pinned-address rejection, cancellation and rate pacing (CI passed).
 - [ ] Independent security review before production live assessment.
