@@ -55,6 +55,7 @@ pub enum CrawlerObservationKind {
 /// `target` and `endpoint` are descriptive candidate identifiers, not authorization.
 /// Metadata is string-only and must not contain credentials or response bodies.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CrawlerObservation {
     /// Envelope schema version.
     pub schema_version: u16,
@@ -314,6 +315,24 @@ mod tests {
         assert!(matches!(intake.ingest_numa_aware(numa), Ok(CrawlerIngestOutcome::Accepted { .. })));
         assert!(matches!(intake.ingest_chaos(chaos), Ok(CrawlerIngestOutcome::Accepted { .. })));
         assert_eq!(intake.len(), 3);
+    }
+
+    #[test]
+    fn rejects_unknown_wire_fields_instead_of_silently_ignoring_them() {
+        let json = r#"{
+            "schema_version": 1,
+            "source": "chaos",
+            "source_instance": "chaos-lab",
+            "observation_id": "strict-1",
+            "observed_at_unix_ms": 1800000000000,
+            "kind": "synthetic_scenario",
+            "target": "fixture:strict",
+            "endpoint": null,
+            "summary": "strict schema test",
+            "metadata": {},
+            "authorization": true
+        }"#;
+        assert!(serde_json::from_str::<CrawlerObservation>(json).is_err());
     }
 
     #[test]
