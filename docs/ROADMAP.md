@@ -17,7 +17,8 @@
 - [x] Transactional reconciliation of completed NVD, CISA KEV and Cyber Centre results into one durable snapshot; preserve cross-feed provenance and KEV-only CVEs.
 - [x] Bounded one-shot NVD/CISA KEV/Cyber Centre sync runner with cursor-based NVD windows, bounded retry/backoff and explicit freshness outcomes; host controls cadence.
 - [x] Operator CLI for one-shot and repeat intelligence synchronization with bounded polling interval and cycle-boundary Ctrl-C shutdown.
-- [ ] Multi-writer coordination, retention/compaction policy and deployment-specific durability validation.
+- [x] Exclusive OS advisory writer lock per local snapshot path; fail closed on concurrent open and release automatically on process exit.
+- [ ] Retention/compaction policy and deployment-specific durability validation; document supported local-filesystem assumptions.
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
 - [x] Bounded CPE 2.3 source-to-target matching for NVD dictionary expansions (ANY/NA, permitted wildcards, escaping).
 - [x] KEV/CVSS/asset-criticality triage and approval-required probe proposals.
