@@ -16,6 +16,9 @@ pub use probe_admission::{AssessmentProbeScheduler, ProbeAdmissionConfigError, P
 mod assessment_receipt;
 pub use assessment_receipt::{LiveAssessmentReceipt, ReceiptValidationError};
 
+mod assessment_store;
+pub use assessment_store::{AssessmentAuditEvent, AssessmentAuditKind, AssessmentRecord, AssessmentStatus, AssessmentStore, AssessmentStoreError, ProbeAttemptOutcome, ProbeAttemptRecord};
+
 mod intelligence_sync;
 pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
 
