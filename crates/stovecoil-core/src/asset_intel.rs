@@ -171,34 +171,63 @@ fn priority(record: &CveRecord, asset: &InventoryAsset) -> u8 {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-enum CpeComponent { Any, NotApplicable, Pattern(Vec<CpeToken>) }
+enum CpeComponent {
+    Any,
+    NotApplicable,
+    Pattern(Vec<CpeToken>),
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-enum CpeToken { Literal(char), Star, One }
+enum CpeToken {
+    Literal(char),
+    Star,
+    One,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ComponentMatch { Match, Disjoint, Indeterminate }
+enum ComponentMatch {
+    Match,
+    Disjoint,
+    Indeterminate,
+}
 
 fn compare_cpe(criterion: &CpeMatch, installed: &str) -> AssetMatchStatus {
-    let Some(names) = &criterion.resolved_cpe_names else { return AssetMatchStatus::Indeterminate; };
-    if names.is_empty() { return AssetMatchStatus::Indeterminate; }
-    let Some(target) = parse_cpe(installed) else { return AssetMatchStatus::Indeterminate; };
-    if !target[..3].iter().all(is_literal_component) { return AssetMatchStatus::Indeterminate; }
+    let Some(names) = &criterion.resolved_cpe_names else {
+        return AssetMatchStatus::Indeterminate;
+    };
+    if names.is_empty() {
+        return AssetMatchStatus::Indeterminate;
+    }
+    let Some(target) = parse_cpe(installed) else {
+        return AssetMatchStatus::Indeterminate;
+    };
+    if !target[..3].iter().all(is_literal_component) {
+        return AssetMatchStatus::Indeterminate;
+    }
+
     let mut unresolved = false;
     for name in names {
-        let Some(source) = parse_cpe(name) else { return AssetMatchStatus::Indeterminate; };
-        if !source[..3].iter().all(is_literal_component) { return AssetMatchStatus::Indeterminate; }
+        let Some(source) = parse_cpe(name) else {
+            return AssetMatchStatus::Indeterminate;
+        };
+        if !source[..3].iter().all(is_literal_component) {
+            return AssetMatchStatus::Indeterminate;
+        }
         match compare_cpe_names(&source, &target) {
             ComponentMatch::Match => return AssetMatchStatus::Affected,
             ComponentMatch::Indeterminate => unresolved = true,
             ComponentMatch::Disjoint => {},
         }
     }
-    if unresolved { return AssetMatchStatus::Indeterminate; }
+    if unresolved {
+        return AssetMatchStatus::Indeterminate;
+    }
 
-    // An absent dictionary match is not proof of absence for wildcard/range
+    // A missing dictionary match is not proof of absence for wildcard/range
     // criteria: an inventory CPE may not yet exist in NVD's dictionary.
-    let Some(criteria) = parse_cpe(&criterion.criteria) else { return AssetMatchStatus::Indeterminate; };
+    let Some(criteria) = parse_cpe(&criterion.criteria) else {
+        return AssetMatchStatus::Indeterminate;
+    };
     match compare_cpe_names(&criteria, &target) {
         ComponentMatch::Disjoint => AssetMatchStatus::NotAffected,
         ComponentMatch::Match | ComponentMatch::Indeterminate => AssetMatchStatus::Indeterminate,
@@ -214,28 +243,50 @@ fn compare_cpe_names(source: &[CpeComponent], target: &[CpeComponent]) -> Compon
             ComponentMatch::Indeterminate => unresolved = true,
         }
     }
-    if unresolved { ComponentMatch::Indeterminate } else { ComponentMatch::Match }
+    if unresolved {
+        ComponentMatch::Indeterminate
+    } else {
+        ComponentMatch::Match
+    }
 }
 
 /// Parse a bounded CPE 2.3 formatted string into its eleven components.
 fn parse_cpe(value: &str) -> Option<Vec<CpeComponent>> {
-    if value.len() > 4096 || !value.starts_with("cpe:2.3:") { return None; }
+    if value.len() > 4096 || !value.starts_with("cpe:2.3:") {
+        return None;
+    }
     let mut fields = vec![String::new()];
     let mut escaped = false;
     for ch in value.chars() {
-        if escaped { fields.last_mut()?.push(ch); escaped = false; }
-        else if ch == '\\' { fields.last_mut()?.push(ch); escaped = true; }
-        else if ch == ':' { fields.push(String::new()); }
-        else { fields.last_mut()?.push(ch); }
+        if escaped {
+            fields.last_mut()?.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            fields.last_mut()?.push(ch);
+            escaped = true;
+        } else if ch == ':' {
+            fields.push(String::new());
+        } else {
+            fields.last_mut()?.push(ch);
+        }
     }
-    if escaped || fields.len() != 13 || fields[0] != "cpe" || fields[1] != "2.3" { return None; }
+    if escaped || fields.len() != 13 || fields[0] != "cpe" || fields[1] != "2.3" {
+        return None;
+    }
     fields.into_iter().skip(2).map(|field| parse_component(&field)).collect()
 }
 
 fn parse_component(value: &str) -> Option<CpeComponent> {
-    if value.is_empty() { return None; }
-    if value == "*" { return Some(CpeComponent::Any); }
-    if value == "-" { return Some(CpeComponent::NotApplicable); }
+    if value.is_empty() {
+        return None;
+    }
+    if value == "*" {
+        return Some(CpeComponent::Any);
+    }
+    if value == "-" {
+        return Some(CpeComponent::NotApplicable);
+    }
+
     let mut tokens = Vec::new();
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
@@ -246,24 +297,44 @@ fn parse_component(value: &str) -> Option<CpeComponent> {
             literal => tokens.push(CpeToken::Literal(literal.to_ascii_lowercase())),
         }
     }
-    if tokens.iter().enumerate().any(|(index, token)| matches!(token, CpeToken::Star) && index != 0 && index + 1 != tokens.len()) { return None; }
+    let invalid_star = tokens.iter().enumerate().any(|(index, token)| {
+        matches!(token, CpeToken::Star) && index != 0 && index + 1 != tokens.len()
+    });
+    if invalid_star {
+        return None;
+    }
     Some(CpeComponent::Pattern(tokens))
 }
 
 fn compare_component(source: &CpeComponent, target: &CpeComponent) -> ComponentMatch {
     match (source, target) {
-        (CpeComponent::Any, CpeComponent::Pattern(tokens)) if contains_wildcard(tokens) => ComponentMatch::Indeterminate,
+        (CpeComponent::Any, CpeComponent::Pattern(tokens)) if contains_wildcard(tokens) => {
+            ComponentMatch::Indeterminate
+        }
         (CpeComponent::Any, _) => ComponentMatch::Match,
         (CpeComponent::NotApplicable, CpeComponent::NotApplicable) => ComponentMatch::Match,
         (CpeComponent::NotApplicable, CpeComponent::Any) => ComponentMatch::Indeterminate,
-        (CpeComponent::NotApplicable, CpeComponent::Pattern(tokens)) if contains_wildcard(tokens) => ComponentMatch::Indeterminate,
+        (CpeComponent::NotApplicable, CpeComponent::Pattern(tokens))
+            if contains_wildcard(tokens) => ComponentMatch::Indeterminate,
         (CpeComponent::NotApplicable, _) => ComponentMatch::Disjoint,
         (CpeComponent::Pattern(_), CpeComponent::Any) => ComponentMatch::Indeterminate,
         (CpeComponent::Pattern(_), CpeComponent::NotApplicable) => ComponentMatch::Disjoint,
         (CpeComponent::Pattern(source_tokens), CpeComponent::Pattern(target_tokens)) => {
-            if contains_wildcard(target_tokens) { return ComponentMatch::Indeterminate; }
-            let target: Vec<char> = target_tokens.iter().filter_map(|token| match token { CpeToken::Literal(ch) => Some(*ch), _ => None }).collect();
-            if glob_matches(source_tokens, &target) { ComponentMatch::Match } else { ComponentMatch::Disjoint }
+            if contains_wildcard(target_tokens) {
+                return ComponentMatch::Indeterminate;
+            }
+            let target: Vec<char> = target_tokens
+                .iter()
+                .filter_map(|token| match token {
+                    CpeToken::Literal(ch) => Some(*ch),
+                    CpeToken::Star | CpeToken::One => None,
+                })
+                .collect();
+            if glob_matches(source_tokens, &target) {
+                ComponentMatch::Match
+            } else {
+                ComponentMatch::Disjoint
+            }
         }
     }
 }
@@ -272,24 +343,42 @@ fn is_literal_component(component: &CpeComponent) -> bool {
     matches!(component, CpeComponent::Pattern(tokens) if !contains_wildcard(tokens))
 }
 
-fn contains_wildcard(tokens: &[CpeToken]) -> bool { tokens.iter().any(|token| matches!(token, CpeToken::Star | CpeToken::One)) }
-
+fn contains_wildcard(tokens: &[CpeToken]) -> bool {
+    tokens.iter().any(|token| matches!(token, CpeToken::Star | CpeToken::One))
+}
 
 fn glob_matches(pattern: &[CpeToken], target: &[char]) -> bool {
-    let (mut p, mut t) = (0, 0);
+    let (mut pattern_index, mut target_index) = (0, 0);
     let mut last_star: Option<(usize, usize)> = None;
-    while t < target.len() {
-        match pattern.get(p) {
-            Some(CpeToken::Literal(ch)) if ch.to_ascii_lowercase() == target[t].to_ascii_lowercase() => { p += 1; t += 1; },
-            Some(CpeToken::One) => { p += 1; t += 1; },
-            Some(CpeToken::Star) => { last_star = Some((p, t)); p += 1; },
+    while target_index < target.len() {
+        match pattern.get(pattern_index) {
+            Some(CpeToken::Literal(ch))
+                if ch.to_ascii_lowercase() == target[target_index].to_ascii_lowercase() =>
+            {
+                pattern_index += 1;
+                target_index += 1;
+            }
+            Some(CpeToken::One) => {
+                pattern_index += 1;
+                target_index += 1;
+            }
+            Some(CpeToken::Star) => {
+                last_star = Some((pattern_index, target_index));
+                pattern_index += 1;
+            }
             _ => match last_star {
-                Some((star, consumed)) => { p = star + 1; t = consumed + 1; last_star = Some((star, t)); },
+                Some((star, consumed)) => {
+                    pattern_index = star + 1;
+                    target_index = consumed + 1;
+                    last_star = Some((star, target_index));
+                }
                 None => return false,
             },
         }
     }
-    pattern[p..].iter().all(|token| matches!(token, CpeToken::Star))
+    pattern[pattern_index..]
+        .iter()
+        .all(|token| matches!(token, CpeToken::Star))
 }
 
 #[cfg(test)]
