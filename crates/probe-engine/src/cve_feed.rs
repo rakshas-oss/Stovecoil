@@ -1,9 +1,9 @@
 //! Bounded clients for official CVE and exploited-vulnerability feeds.
-use reqwest::{redirect::Policy, Client};
+use reqwest::{header, redirect::Policy, Client};
 use serde_json::Value;
 use stovecoil_core::{
     apply_cisa_kev_entry, apply_nvd_match_criteria_response, parse_nvd_cve_response,
-    valid_cve_id, CveRecord, IntelligenceError,
+    valid_cve_id, CveRecord, FeedSyncCheckpoint, IntelligenceError,
 };
 
 const NVD_CVE_ENDPOINT: &str = "https://services.nvd.nist.gov/rest/json/cves/2.0";
@@ -22,6 +22,19 @@ pub struct CveIntelligenceClient {
     client: Client,
     nvd_last_request: tokio::sync::Mutex<Option<std::time::Instant>>,
 }
+
+/// Result of a conditional CISA KEV catalog request.
+#[derive(Debug)]
+pub enum CisaKevFetchResult {
+    /// The server confirmed that the cached catalog is still current.
+    NotModified,
+    /// A new validated catalog and its response validators.
+    Modified {
+        catalog: CisaKevCatalog,
+        checkpoint: FeedSyncCheckpoint,
+    },
+}
+
 impl CveIntelligenceClient {
     /// Construct a client with a finite timeout and no redirects or proxy inheritance.
     pub fn new() -> Result<Self, CveFeedError> {
@@ -85,6 +98,7 @@ impl CveIntelligenceClient {
         let text = std::str::from_utf8(&body).map_err(|_| CveFeedError::InvalidUtf8)?;
         apply_nvd_match_criteria_response(record, text).map_err(CveFeedError::Intelligence)
     }
+
     /// Pace NVD requests at no more than one every six seconds per client.
     async fn wait_for_nvd_slot(&self) {
         let mut last = self.nvd_last_request.lock().await;
@@ -97,29 +111,66 @@ impl CveIntelligenceClient {
         }
         *last = Some(std::time::Instant::now());
     }
+
     /// Fetch the CISA KEV catalog once for reuse across many CVE records.
     pub async fn fetch_cisa_kev_catalog(&self) -> Result<CisaKevCatalog, CveFeedError> {
-        let response = self.client.get(CISA_KEV_ENDPOINT)
-            .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
+        match self.fetch_cisa_kev_catalog_conditional(None, "unspecified".to_owned()).await? {
+            CisaKevFetchResult::Modified { catalog, .. } => Ok(catalog),
+            CisaKevFetchResult::NotModified => Err(CveFeedError::NotModifiedWithoutCheckpoint),
+        }
+    }
+
+    /// Fetch the official CISA KEV catalog using the last committed HTTP validators.
+    ///
+    /// A 304 response is a no-op: callers retain their existing catalog and checkpoint.
+    /// A 200 response returns a validated catalog and checkpoint candidate. Persist both
+    /// atomically after successful reconciliation; this method does not persist state.
+    pub async fn fetch_cisa_kev_catalog_conditional(
+        &self,
+        previous: Option<&FeedSyncCheckpoint>,
+        fetched_at: String,
+    ) -> Result<CisaKevFetchResult, CveFeedError> {
+        let mut request = self.client.get(CISA_KEV_ENDPOINT);
+        if let Some(checkpoint) = previous {
+            if let Some(etag) = checkpoint.etag.as_deref() {
+                let value = header::HeaderValue::from_str(etag)
+                    .map_err(|_| CveFeedError::InvalidValidator)?;
+                request = request.header(header::IF_NONE_MATCH, value);
+            }
+            if let Some(last_modified) = checkpoint.last_modified.as_deref() {
+                let value = header::HeaderValue::from_str(last_modified)
+                    .map_err(|_| CveFeedError::InvalidValidator)?;
+                request = request.header(header::IF_MODIFIED_SINCE, value);
+            }
+        }
+        let response = request.send().await
+            .map_err(|error| CveFeedError::Transport(error.to_string()))?;
+        if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+            return if previous.is_some() {
+                Ok(CisaKevFetchResult::NotModified)
+            } else {
+                Err(CveFeedError::NotModifiedWithoutCheckpoint)
+            };
+        }
         if !response.status().is_success() {
             return Err(CveFeedError::HttpStatus(response.status().as_u16()));
         }
+        let etag = bounded_response_header(&response, header::ETAG, 1024)?;
+        let last_modified = bounded_response_header(&response, header::LAST_MODIFIED, 256)?;
         let body = bounded_body(response, MAX_KEV_BYTES).await?;
-        let catalog: Value = serde_json::from_slice(&body).map_err(|_| CveFeedError::InvalidJson)?;
-        let entries = catalog.get("vulnerabilities").and_then(Value::as_array)
-            .ok_or(CveFeedError::InvalidCatalog)?;
-        let mut by_id = std::collections::BTreeMap::new();
-        for entry in entries {
-            let id = entry.get("cveID").and_then(Value::as_str)
-                .filter(|id| valid_cve_id(id)).ok_or(CveFeedError::InvalidCatalog)?;
-            by_id.insert(id.to_owned(), entry.clone());
+        if fetched_at.trim().is_empty() || fetched_at.len() > 128 {
+            return Err(CveFeedError::InvalidFetchedAt);
         }
-        Ok(CisaKevCatalog { entries: by_id })
+        let catalog = parse_cisa_kev_catalog(&body)?;
+        Ok(CisaKevFetchResult::Modified {
+            catalog,
+            checkpoint: FeedSyncCheckpoint { etag, last_modified, fetched_at },
+        })
     }
 }
 
-
 /// A reusable snapshot of the CISA Known Exploited Vulnerabilities catalog.
+#[derive(Debug)]
 pub struct CisaKevCatalog {
     entries: std::collections::BTreeMap<String, Value>,
 }
@@ -136,6 +187,40 @@ impl CisaKevCatalog {
             Ok(false)
         }
     }
+
+    /// Number of distinct CVE entries in this catalog snapshot.
+    pub fn len(&self) -> usize { self.entries.len() }
+
+    /// Whether this catalog snapshot contains no entries.
+    pub fn is_empty(&self) -> bool { self.entries.is_empty() }
+}
+
+fn parse_cisa_kev_catalog(body: &[u8]) -> Result<CisaKevCatalog, CveFeedError> {
+    let catalog: Value = serde_json::from_slice(body).map_err(|_| CveFeedError::InvalidJson)?;
+    let entries = catalog.get("vulnerabilities").and_then(Value::as_array)
+        .ok_or(CveFeedError::InvalidCatalog)?;
+    let mut by_id = std::collections::BTreeMap::new();
+    for entry in entries {
+        let id = entry.get("cveID").and_then(Value::as_str)
+            .filter(|id| valid_cve_id(id)).ok_or(CveFeedError::InvalidCatalog)?;
+        if by_id.insert(id.to_owned(), entry.clone()).is_some() {
+            return Err(CveFeedError::DuplicateCveId);
+        }
+    }
+    Ok(CisaKevCatalog { entries: by_id })
+}
+
+fn bounded_response_header(
+    response: &reqwest::Response,
+    name: header::HeaderName,
+    max_len: usize,
+) -> Result<Option<String>, CveFeedError> {
+    let Some(value) = response.headers().get(name) else { return Ok(None) };
+    let value = value.to_str().map_err(|_| CveFeedError::InvalidValidator)?;
+    if value.len() > max_len {
+        return Err(CveFeedError::InvalidValidator);
+    }
+    Ok(Some(value.to_owned()))
 }
 
 async fn bounded_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, CveFeedError> {
@@ -167,6 +252,14 @@ pub enum CveFeedError {
     InvalidJson,
     /// CISA response did not contain a vulnerabilities array.
     InvalidCatalog,
+    /// CISA catalog contains duplicate CVE identifiers.
+    DuplicateCveId,
+    /// HTTP validator was malformed or exceeded its bound.
+    InvalidValidator,
+    /// A 304 response arrived without a prior checkpoint to validate.
+    NotModifiedWithoutCheckpoint,
+    /// Caller-supplied successful-fetch timestamp was empty or oversized.
+    InvalidFetchedAt,
     /// HTTP transport failed.
     Transport(String),
     /// Normalization or enrichment failed.
