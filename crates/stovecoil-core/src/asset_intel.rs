@@ -222,7 +222,7 @@ fn parse_component(value: &str) -> Option<CpeComponent> {
     let mut chars = value.chars();
     while let Some(ch) = chars.next() {
         match ch {
-            '\\' => tokens.push(CpeToken::Literal(chars.next()?)),
+            '\\' => tokens.push(CpeToken::Literal(chars.next()?.to_ascii_lowercase())),
             '*' => tokens.push(CpeToken::Star),
             '?' => tokens.push(CpeToken::One),
             literal => tokens.push(CpeToken::Literal(literal.to_ascii_lowercase())),
@@ -336,6 +336,13 @@ mod tests {
         assert_eq!(correlate_asset(&ranged, &asset("1.2.3")).status, AssetMatchStatus::Indeterminate);
     }
 
+    #[test]
+    fn nvd_expanded_range_matches_only_returned_dictionary_versions() {
+        let mut cve = record("cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*", true);
+        cve.affected_cpe[0].resolved_cpe_names = Some(vec!["cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*".into()]);
+        assert_eq!(correlate_asset(&cve, &asset("1.2.3")).status, AssetMatchStatus::Affected);
+        assert_eq!(correlate_asset(&cve, &asset("1.2.4")).status, AssetMatchStatus::NotAffected);
+    }
     #[test]
     fn non_vulnerable_cpe_does_not_create_a_finding() {
         let cve = record("cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", false);
