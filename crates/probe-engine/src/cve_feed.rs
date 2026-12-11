@@ -2,14 +2,17 @@
 use reqwest::{redirect::Policy, Client};
 use serde_json::Value;
 use stovecoil_core::{
-    apply_cisa_kev_entry, parse_nvd_cve_response, valid_cve_id, CveRecord,
+    apply_cisa_kev_entry, apply_nvd_match_criteria_response, parse_nvd_cve_response, valid_cve_id, CveRecord,
     IntelligenceError,
 };
 
 const NVD_CVE_ENDPOINT: &str = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+const NVD_CPE_MATCH_ENDPOINT: &str = "https://services.nvd.nist.gov/rest/json/cpematch/2.0";
 const CISA_KEV_ENDPOINT: &str = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
 const MAX_NVD_BYTES: usize = 2 * 1024 * 1024;
 const MAX_KEV_BYTES: usize = 24 * 1024 * 1024;
+const MAX_MATCH_CRITERIA_BYTES: usize = 8 * 1024 * 1024;
+const MAX_MATCH_CRITERIA_RESULTS: &str = "500";
 
 /// Bounded read-only client for official vulnerability intelligence sources.
 ///
@@ -47,6 +50,21 @@ impl CveIntelligenceClient {
         parse_nvd_cve_response(text).map_err(CveFeedError::Intelligence)
     }
 
+    /// Resolve a CVE's NVD match criteria to the concrete CPE dictionary names.
+    ///
+    /// This uses one bounded page (maximum 500 criteria). If NVD reports more
+    /// results, the operation fails closed and leaves unresolved criteria untouched.
+    pub async fn resolve_cpe_match_criteria(&self, record: &mut CveRecord) -> Result<(), CveFeedError> {
+        let response = self.client.get(NVD_CPE_MATCH_ENDPOINT)
+            .query(&[("cveIds", record.id.as_str()), ("resultsPerPage", MAX_MATCH_CRITERIA_RESULTS), ("startIndex", "0")])
+            .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
+        if !response.status().is_success() {
+            return Err(CveFeedError::HttpStatus(response.status().as_u16()));
+        }
+        let body = bounded_body(response, MAX_MATCH_CRITERIA_BYTES).await?;
+        let text = std::str::from_utf8(&body).map_err(|_| CveFeedError::InvalidUtf8)?;
+        apply_nvd_match_criteria_response(record, text).map_err(CveFeedError::Intelligence)
+    }
     /// Fetch the CISA KEV catalog once for reuse across many CVE records.
     pub async fn fetch_cisa_kev_catalog(&self) -> Result<CisaKevCatalog, CveFeedError> {
         let response = self.client.get(CISA_KEV_ENDPOINT)
