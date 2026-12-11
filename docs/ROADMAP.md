@@ -32,11 +32,12 @@
 - [ ] EPSS ingestion and freshness-aware intelligence ranking.
 - [ ] Signed assessment approval manifests and expiry.
 - [ ] Test catalogue schema review and provenance format.
-- [ ] Structured audit event stream.
+- [x] Versioned live-probe receipts bound to an authorization SHA-256 fingerprint, with validation of scope, identity, timestamps, response bounds and pinned candidate addresses.
+- [ ] Structured audit event stream and durable receipt storage, including failed/cancelled attempt records.
 - [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
 - [ ] Synthetic protocol corpus and fuzzing harness.
 - [ ] Adaptive ranking with offline evaluation.
-- [x] Isolated local HTTP(S) integration fixtures for transport limits, redirects, pinned-address rejection, cancellation and rate pacing (CI verification pending).
+- [x] Isolated local HTTP(S) integration fixtures for transport limits, redirects, pinned-address rejection, cancellation and rate pacing (CI passed).
 - [ ] Independent security review before production live assessment.
