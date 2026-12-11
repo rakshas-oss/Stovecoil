@@ -65,6 +65,9 @@ impl AuthorizationScope {
 
     /// Check whether a target belongs to this scope.
     pub fn contains(&self, target: &TargetId) -> bool { self.targets.contains(target) }
+
+    /// Return the finite probe budget assigned to this scope.
+    pub fn max_probes(&self) -> usize { self.max_probes }
 }
 
 /// A finding emitted by a test. Findings are observations, not proof of exploitability.
