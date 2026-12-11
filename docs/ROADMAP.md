@@ -5,13 +5,20 @@
 - [x] Deterministic synthetic assessment runner.
 - [x] Out-of-scope and budget enforcement tests.
 - [x] Draft versioned C ABI contract.
-- [ ] Test catalogue schema and provenance format.
-- [ ] Signed assessment manifests and expiry.
+- [x] Normalized NVD CVE 2.0 ingestion and CISA KEV enrichment with source provenance.
+- [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
+- [x] Conservative exact-CPE asset correlation with explicit indeterminate outcomes.
+- [x] KEV/CVSS/asset-criticality triage and approval-required probe proposals.
+- [ ] Full CPE 2.3 semantics and NVD version-range comparator.
+- [ ] Durable asset inventory and intelligence synchronization/checkpoints.
+- [ ] EPSS ingestion and freshness-aware intelligence ranking.
+- [ ] Signed assessment approval manifests and expiry.
+- [ ] Test catalogue schema review and provenance format.
 - [ ] Structured audit event stream.
+- [ ] Aggregate live-probe request/rate/concurrency admission and coordinated cancellation.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
 - [ ] Synthetic protocol corpus and fuzzing harness.
 - [ ] Adaptive ranking with offline evaluation.
-- [ ] Live HTTP(S) transport with pinned connections, redirect revalidation, bounded response capture, rate scheduling and cancellation tests.
-- [ ] Isolated validation lab and reproducible fixtures.
-- [ ] Independent security review before live assessment features.
+- [ ] Isolated validation lab and reproducible live HTTP(S) integration fixtures.
+- [ ] Independent security review before production live assessment.

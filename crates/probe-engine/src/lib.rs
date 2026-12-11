@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 //! Synthetic and explicitly authorized live network probe execution.
 
+mod cve_feed;
+pub use cve_feed::{CisaKevCatalog, CveFeedError, CveIntelligenceClient};
+
 mod live_http;
 pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
 
