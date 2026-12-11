@@ -1,7 +1,7 @@
 //! Per-assessment aggregate admission, rate limiting, and cancellation.
-use std::{sync::{atomic::{AtomicU32, Ordering}, Arc}, time::{Duration, Instant}};
+use std::{sync::{atomic::{AtomicU32, Ordering}, Arc}, time::Duration};
 use tokio::sync::{watch, Mutex, OwnedSemaphorePermit, Semaphore};
-use tokio::time::sleep_until;
+use tokio::time::{sleep_until, Instant};
 use stovecoil_core::{LiveProbeRequest, NetworkAuthorization};
 use crate::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
 
@@ -103,10 +103,18 @@ impl AssessmentProbeScheduler {
         if *cancellation.borrow() {
             return Err(ProbeAdmissionError::Cancelled);
         }
-        self.inner.reserved_requests.fetch_update(
-            Ordering::AcqRel, Ordering::Acquire,
-            |current| (current < self.inner.max_requests).then_some(current + 1),
-        ).map_err(|_| ProbeAdmissionError::RequestBudgetExhausted)?;
+        let mut reserved = self.inner.reserved_requests.load(Ordering::Acquire);
+        loop {
+            if reserved >= self.inner.max_requests {
+                return Err(ProbeAdmissionError::RequestBudgetExhausted);
+            }
+            match self.inner.reserved_requests.compare_exchange_weak(
+                reserved, reserved + 1, Ordering::AcqRel, Ordering::Acquire,
+            ) {
+                Ok(_) => break,
+                Err(actual) => reserved = actual,
+            }
+        }
 
         let permit = tokio::select! {
             _ = cancellation.changed() => return Err(ProbeAdmissionError::Cancelled),
