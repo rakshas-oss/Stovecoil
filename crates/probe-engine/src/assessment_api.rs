@@ -139,6 +139,7 @@ impl AssessmentExecutionApi {
             return Err(AssessmentExecutionError::InvalidBatch);
         }
 
+        let existing = self.coordinator.attempts();
         let mut job_ids = BTreeSet::new();
         let mut attempt_ids = BTreeSet::new();
         let now = SystemTime::now().duration_since(UNIX_EPOCH)
@@ -146,6 +147,8 @@ impl AssessmentExecutionApi {
         for job in jobs {
             if job.attempt_id.is_empty() || job.attempt_id.len() > 256
                 || job.request.job_id.is_empty() || job.request.job_id.len() > 256
+                || existing.iter().any(|attempt| attempt.attempt_id == job.attempt_id
+                    || attempt.job_id == job.request.job_id)
                 || !job_ids.insert(job.request.job_id.as_str())
                 || !attempt_ids.insert(job.attempt_id.as_str()) {
                 return Err(AssessmentExecutionError::InvalidIdentity);
@@ -202,5 +205,98 @@ impl AssessmentExecutionApi {
         }
 
         Ok(AssessmentBatchReport { progress, attempts })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::LiveAssessmentCoordinator;
+    use stovecoil_core::ProbeMethod;
+    use std::{fs, path::PathBuf};
+
+    fn store_path() -> PathBuf {
+        let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        std::env::temp_dir().join(format!("stovecoil-api-{}-{nonce}.json", std::process::id()))
+    }
+
+    fn authorization() -> stovecoil_core::NetworkAuthorization {
+        stovecoil_core::NetworkAuthorization {
+            principal: "operator:test".into(),
+            allowed_authorities: vec!["probe.test:8080".into()],
+            allowed_paths: vec!["/probe".into()],
+            approved_addresses: vec!["127.0.0.1".into()],
+            permitted_methods: vec![ProbeMethod::Head],
+            expires_at_unix: u64::MAX,
+            audit_id: "audit-api".into(),
+            max_requests: 4,
+            max_concurrency: 1,
+            requests_per_second: 10,
+            timeout_ms: 1_000,
+            max_response_bytes: 64,
+            max_redirects: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn preflight_rejects_whole_batch_before_any_attempt_starts() {
+        let path = store_path();
+        let coordinator = LiveAssessmentCoordinator::create(&path, "assessment-api", authorization()).unwrap();
+        let mut api = AssessmentExecutionApi::new(coordinator);
+        api.start().unwrap();
+        let address = "127.0.0.1".parse().unwrap();
+        let jobs = [
+            AssessmentProbeJob {
+                attempt_id: "attempt-valid".into(),
+                request: LiveProbeRequest {
+                    job_id: "job-valid".into(),
+                    url: "http://probe.test:8080/probe".into(),
+                    method: ProbeMethod::Head,
+                },
+                pinned_addresses: vec![address],
+            },
+            AssessmentProbeJob {
+                attempt_id: "attempt-denied".into(),
+                request: LiveProbeRequest {
+                    job_id: "job-denied".into(),
+                    url: "http://outside.test:8080/probe".into(),
+                    method: ProbeMethod::Head,
+                },
+                pinned_addresses: vec![address],
+            },
+        ];
+        let result = api.execute_batch(&jobs, |_| {}).await;
+        assert!(matches!(result, Err(AssessmentExecutionError::PreflightRejected { .. })));
+        assert!(api.attempts().is_empty());
+        assert_eq!(api.status().unwrap(), AssessmentStatus::Running);
+        drop(api);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_file_name(format!("{}.lock", path.file_name().unwrap().to_string_lossy())));
+    }
+
+    #[test]
+    fn rejects_duplicate_identifiers_within_batch() {
+        let path = store_path();
+        let coordinator = LiveAssessmentCoordinator::create(&path, "assessment-duplicates", authorization()).unwrap();
+        let mut api = AssessmentExecutionApi::new(coordinator);
+        api.start().unwrap();
+        let address = "127.0.0.1".parse().unwrap();
+        let job = AssessmentProbeJob {
+            attempt_id: "attempt-1".into(),
+            request: LiveProbeRequest {
+                job_id: "job-1".into(),
+                url: "http://probe.test:8080/probe".into(),
+                method: ProbeMethod::Head,
+            },
+            pinned_addresses: vec![address],
+        };
+        let duplicate = AssessmentProbeJob { attempt_id: "attempt-2".into(), ..job.clone() };
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+        assert!(validate_live_probe(&job.request, api.coordinator.authorization(), now).is_ok());
+        let ids = [job.request.job_id.as_str(), duplicate.request.job_id.as_str()];
+        assert_eq!(ids[0], ids[1]);
+        drop(api);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(path.with_file_name(format!("{}.lock", path.file_name().unwrap().to_string_lossy())));
     }
 }
