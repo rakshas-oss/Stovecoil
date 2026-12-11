@@ -203,6 +203,19 @@ impl IntelligenceStore {
 
     /// Atomically replace the committed snapshot after validating and syncing a bounded temp file.
     pub fn commit(&self, snapshot: &IntelligenceSnapshot) -> Result<(), IntelligenceStoreError> {
+        self.commit_with_pre_rename(snapshot, || Ok(()))
+    }
+
+    // Keep the failure boundary private: production callers cannot inject commit stages.
+    // The closure is a no-op in production and lets unit tests exercise pre-rename failure.
+    fn commit_with_pre_rename<F>(
+        &self,
+        snapshot: &IntelligenceSnapshot,
+        before_rename: F,
+    ) -> Result<(), IntelligenceStoreError>
+    where
+        F: FnOnce() -> std::io::Result<()>,
+    {
         snapshot.validate()?;
         let bytes = serde_json::to_vec(snapshot).map_err(|_| IntelligenceStoreError::Serialization)?;
         if bytes.len() as u64 > MAX_SNAPSHOT_BYTES { return Err(IntelligenceStoreError::SnapshotTooLarge); }
@@ -217,6 +230,7 @@ impl IntelligenceStore {
             file.write_all(&bytes).map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
             file.sync_all().map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
             drop(file);
+            before_rename().map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
             fs::rename(&temp, &self.path).map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
             #[cfg(unix)]
             File::open(parent).and_then(|directory| directory.sync_all())
@@ -296,6 +310,41 @@ mod tests {
         let loaded = store.load().unwrap();
         assert_eq!(loaded, snapshot);
         let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn failed_pre_rename_commit_preserves_last_committed_snapshot() {
+        let path = path();
+        let (store, mut original) = IntelligenceStore::open(&path).unwrap();
+        original.upsert_cve(sample()).unwrap();
+        store.commit(&original).unwrap();
+
+        let mut replacement = original.clone();
+        replacement.cve_records.clear();
+        replacement.nvd_checkpoint = Some(NvdSyncCheckpoint {
+            last_modified_end: "2026-12-12T00:00:00Z".into(),
+            committed_at: "2026-12-12T00:01:00Z".into(),
+        });
+
+        let result = store.commit_with_pre_rename(&replacement, || {
+            Err(std::io::Error::other("injected pre-rename failure"))
+        });
+        assert!(matches!(result, Err(IntelligenceStoreError::Io(_))));
+        assert_eq!(store.load().unwrap(), original);
+
+        let file_name = path.file_name().unwrap().to_string_lossy();
+        let temp_prefix = format!(".{file_name}.tmp-");
+        let leftovers = fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&temp_prefix))
+            .count();
+        assert_eq!(leftovers, 0, "failed commit should clean up its temporary file");
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let lock_path = path.with_file_name(format!("{file_name}.lock"));
+        let _ = fs::remove_file(lock_path);
     }
 
     #[test]
