@@ -27,6 +27,8 @@ pub struct IntelligenceFeedUpdates {
     pub cisa_kev: Option<(CisaKevCatalog, FeedSyncCheckpoint)>,
     /// A changed Cyber Centre full snapshot and its matching response checkpoint; 304 means None.
     pub cyber_centre: Option<(Vec<CyberCentreAdvisory>, FeedSyncCheckpoint)>,
+    /// Freshness evaluations for feeds that were unchanged or failed this run.
+    pub freshness_updates: std::collections::BTreeMap<IntelligenceFeed, FeedFreshness>,
 }
 
 /// Errors from applying completed feed results and committing one durable snapshot.
@@ -65,7 +67,7 @@ pub fn reconcile_and_commit(
     updates: IntelligenceFeedUpdates,
     committed_at: &str,
 ) -> Result<(IntelligenceSnapshot, IntelligenceCommitSummary), IntelligenceSyncError> {
-    if updates.nvd.is_none() && updates.cisa_kev.is_none() && updates.cyber_centre.is_none() {
+    if updates.nvd.is_none() && updates.cisa_kev.is_none() && updates.cyber_centre.is_none() && updates.freshness_updates.is_empty() {
         return Err(IntelligenceSyncError::NoUpdates);
     }
     if committed_at.trim().is_empty() || committed_at.len() > 128 {
@@ -162,6 +164,10 @@ pub fn reconcile_and_commit(
             last_successful_sync: Some(committed_at.to_owned()),
         }).map_err(IntelligenceSyncError::Store)?;
         summary.cyber_centre = Some(advisory_summary);
+    }
+
+    for (feed, freshness) in updates.freshness_updates {
+        candidate.set_freshness(feed, freshness).map_err(IntelligenceSyncError::Store)?;
     }
 
     store.commit(&candidate).map_err(IntelligenceSyncError::Store)?;
