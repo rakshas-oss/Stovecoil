@@ -15,7 +15,7 @@ The matcher is deliberately conservative:
 - It preserves each NVD `matchCriteriaId` and resolves it through the official NVD CPE Match Criteria API.
 - NVD's response supplies the concrete CPE dictionary names currently associated with each match criterion, including criteria that express version ranges. Stovecoil does not invent a local semantic-version ordering for those ranges.
 - The response is accepted only when the returned page is complete (at most 500 criteria for this initial implementation), the criterion ID and criteria string agree with the CVE record, and the NVD status is Active.
-- Asset CPEs are parsed and compared against the returned concrete dictionary CPE names. Exact dictionary-name equality produces `Affected`.
+- Asset CPEs are parsed with bounded CPE 2.3 formatted-string handling and compared source-to-target against the returned dictionary names. Matching supports ANY/NA and the permitted leading/trailing `*` and `?` pattern semantics; escaped delimiters remain component data. `Affected` requires every component to match.
 - A fully resolved, non-empty dictionary set with no exact asset CPE match produces `NotAffected`.
 - Missing IDs, inactive criteria, empty match sets, malformed CPEs, wildcard inventory identifiers and incomplete/paginated responses remain `Indeterminate`.
 
@@ -38,4 +38,4 @@ This layer does not run exploit payloads, brute-force credentials, modify target
 
 Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
 
-Not implemented: automatic pagination and caching of NVD match criteria, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
+Not implemented: exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
