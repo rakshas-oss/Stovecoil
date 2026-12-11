@@ -50,6 +50,7 @@ pub struct AssessmentProbeScheduler {
 }
 struct SchedulerInner {
     permits: Arc<Semaphore>,
+    authorization: NetworkAuthorization,
     max_requests: u32,
     reserved_requests: AtomicU32,
     interval: Duration,
@@ -80,6 +81,7 @@ impl AssessmentProbeScheduler {
         let (cancel_tx, _) = watch::channel(false);
         Ok(Self { inner: Arc::new(SchedulerInner {
             permits: Arc::new(Semaphore::new(usize::from(authorization.max_concurrency))),
+            authorization: authorization.clone(),
             max_requests: authorization.max_requests,
             reserved_requests: AtomicU32::new(0),
             interval: Duration::from_secs_f64(1.0 / f64::from(authorization.requests_per_second)),
@@ -143,13 +145,12 @@ impl AssessmentProbeScheduler {
     pub async fn execute(
         &self,
         request: &LiveProbeRequest,
-        authorization: &NetworkAuthorization,
         pinned_addresses: &[std::net::IpAddr],
     ) -> Result<LiveProbeEvidence, ProbeAdmissionError> {
         let mut lease = self.acquire().await?;
         tokio::select! {
             _ = lease.cancelled() => Err(ProbeAdmissionError::Cancelled),
-            result = execute_live_probe(request, authorization, pinned_addresses) =>
+            result = execute_live_probe(request, &self.inner.authorization, pinned_addresses) =>
                 result.map_err(ProbeAdmissionError::Transport),
         }
     }
@@ -180,7 +181,9 @@ mod tests {
 
     #[tokio::test]
     async fn aggregate_request_budget_is_shared_and_hard_bounded() {
-        let scheduler = AssessmentProbeScheduler::new(&authorization()).unwrap();
+        let mut policy = authorization();
+        policy.max_concurrency = 2;
+        let scheduler = AssessmentProbeScheduler::new(&policy).unwrap();
         let _first = scheduler.acquire().await.unwrap();
         let _second = scheduler.acquire().await.unwrap();
         assert!(matches!(scheduler.acquire().await, Err(ProbeAdmissionError::RequestBudgetExhausted)));
