@@ -183,9 +183,11 @@ fn compare_cpe(criterion: &CpeMatch, installed: &str) -> AssetMatchStatus {
     let Some(names) = &criterion.resolved_cpe_names else { return AssetMatchStatus::Indeterminate; };
     if names.is_empty() { return AssetMatchStatus::Indeterminate; }
     let Some(target) = parse_cpe(installed) else { return AssetMatchStatus::Indeterminate; };
+    if !target[..3].iter().all(is_literal_component) { return AssetMatchStatus::Indeterminate; }
     let mut unresolved = false;
     for name in names {
         let Some(source) = parse_cpe(name) else { return AssetMatchStatus::Indeterminate; };
+        if !source[..3].iter().all(is_literal_component) { return AssetMatchStatus::Indeterminate; }
         let mut matched = true;
         for (source_component, target_component) in source.iter().zip(&target) {
             match compare_component(source_component, target_component) {
@@ -248,6 +250,10 @@ fn compare_component(source: &CpeComponent, target: &CpeComponent) -> ComponentM
             if glob_matches(source_tokens, &target) { ComponentMatch::Match } else { ComponentMatch::Disjoint }
         }
     }
+}
+
+fn is_literal_component(component: &CpeComponent) -> bool {
+    matches!(component, CpeComponent::Pattern(tokens) if !contains_wildcard(tokens))
 }
 
 fn contains_wildcard(tokens: &[CpeToken]) -> bool { tokens.iter().any(|token| matches!(token, CpeToken::Star | CpeToken::One)) }
