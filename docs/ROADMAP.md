@@ -9,7 +9,8 @@
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
 - [x] Conservative exact-CPE asset correlation with explicit indeterminate outcomes.
 - [x] KEV/CVSS/asset-criticality triage and approval-required probe proposals.
-- [ ] Full CPE 2.3 semantics and NVD version-range comparator.
+- [x] Resolve NVD CPE match criteria to concrete dictionary CPE names (bounded single-page implementation).
+- [ ] Automatic NVD match-criteria pagination, caching and refresh/checkpointing.
 - [ ] Durable asset inventory and intelligence synchronization/checkpoints.
 - [ ] EPSS ingestion and freshness-aware intelligence ranking.
 - [ ] Signed assessment approval manifests and expiry.
