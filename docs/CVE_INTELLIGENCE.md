@@ -2,9 +2,15 @@
 
 ## Intelligence sources
 
-Stovecoil ingests NVD CVE API 2.0 records and enriches them from a bounded CISA Known Exploited Vulnerabilities (KEV) catalog snapshot. Normalized records retain source provenance, CVSS data, publication/modification timestamps, CPE criteria, version-bound metadata and advisory references.
+Stovecoil ingests NVD CVE API 2.0 records, enriches them from a bounded CISA Known Exploited Vulnerabilities (KEV) catalog snapshot, and imports the Canadian Centre for Cyber Security (part of CSE) alerts-and-advisories feed. Normalized CVE records retain source provenance, CVSS data, publication/modification timestamps, CPE criteria, version-bound metadata, and explicitly matched Cyber Centre advisory serials and URLs.
 
-The feed client contacts only fixed official NVD and CISA endpoints, disables redirects and proxy inheritance, applies a finite timeout, rejects oversized response bodies, and serializes NVD requests with a six-second minimum interval per client to respect unauthenticated API pacing. Advisory reference URLs and free-text fields are stored as untrusted data and are never fetched or interpreted as instructions.
+NVD and CISA clients contact fixed official endpoints. The Cyber Centre client reads the official English Atom/RSS endpoint at `https://www.cyber.gc.ca/api/cccs/rss/v1/get?feed=alerts_advisories&lang=en`. All clients disable redirects and proxy inheritance, use finite timeouts, and reject oversized bodies. NVD requests are serialized with a six-second minimum interval per client. The Cyber Centre parser caps feed size, entry count and field lengths; accepts only HTTPS links on `cyber.gc.ca` or `www.cyber.gc.ca`; and extracts explicit CVE identifiers from titles and summaries. Advisory URLs and free-text fields are stored as untrusted data and are never fetched or interpreted as instructions.
+
+## Canadian Cyber Centre advisory correlation
+
+Each feed entry retains its stable feed ID, title, advisory serial (`AL` alert or `AV` advisory where present), category, publication/update timestamps, summary, canonical Cyber Centre URL, and CVE identifiers explicitly present in its title or summary. A record is attached to a normalized CVE only on an exact CVE identifier match; this adds Cyber Centre provenance, the advisory serial, and the official advisory URL. Entries with no CVE identifier are still returned for operator review, but they are not automatically correlated to assets.
+
+The current implementation does not infer product identity or version ranges from free-text Cyber Centre summaries. It does not treat advisory language such as “critical” or “actively exploited” as a machine-confirmed asset finding. Product/version correlation for CVE-less advisories requires a separately validated structured extraction and operator review step. Control-system advisories are preserved as a distinct category.
 
 ## Asset inventory and matching
 
@@ -24,7 +30,7 @@ This delegates range expansion to NVD's maintained match-criteria data rather th
 `NotAffected` means only that the asset's explicit CPE components are definitely disjoint from the supplied NVD criterion; it is not a universal guarantee that the asset is safe. An asset version missing from NVD's dictionary is not treated as unaffected. `Affected` is a correlation signal, not proof of exploitability.
 ## Triage and proposed probes
 
-Candidates are ranked using KEV membership, CVSS score and operator-supplied asset criticality. The score is a triage priority, not a probability or exploitability estimate.
+Candidates are ranked using KEV membership, CVSS score, explicit Cyber Centre advisory correlation and operator-supplied asset criticality. Cyber Centre advisory presence is a triage signal, not proof of exploitability. The score is a triage priority, not a probability or exploitability estimate.
 
 A proposal may include catalogue tests only for exact `Affected` matches. `Indeterminate` matches remain visible for operator review and do not generate probes. The resulting plan is data only: it contains no authorization token, does not resolve DNS, open sockets, schedule jobs or execute tests. Before any live request, an operator must separately approve the proposal and provide a valid, unexpired NetworkAuthorization with exact authority/path/method scope and pinned approved addresses. The live transport must enforce its own aggregate admission, rate, concurrency and cancellation controls before production use.
 
@@ -36,6 +42,6 @@ This layer does not run exploit payloads, brute-force credentials, modify target
 
 ## Implementation status
 
-Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
+Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, bounded Canadian Cyber Centre Atom/RSS ingestion and exact CVE correlation, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
 
-Not implemented: exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
+Not implemented: product/version extraction and matching for CVE-less Cyber Centre advisory text, feed synchronization checkpoints/deduplication, exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
