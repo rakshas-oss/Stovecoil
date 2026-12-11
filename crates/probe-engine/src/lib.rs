@@ -28,6 +28,9 @@ pub use assessment_api::{
     AssessmentExecutionProgress, AssessmentProbeJob, MAX_ASSESSMENT_BATCH_SIZE,
 };
 
+mod crawler_queue;
+pub use crawler_queue::{AssetReview, AssetReviewDecision, CrawlerQueueError, DurableCrawlerQueue, PromotedAsset, QueuedCrawlerObservation};
+
 mod crawler_ingest;
 pub use crawler_ingest::{
     CrawlerIngestError, CrawlerIngestOutcome, CrawlerIntake, CrawlerObservation,
