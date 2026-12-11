@@ -111,7 +111,7 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".to_owned());
     if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync") {
-        return Err(input_error(format!("unknown command: {command}")));
+        return Err(Box::new(input_error(format!("unknown command: {command}"))));
     }
 
     let mut store = PathBuf::from(DEFAULT_STORE);
@@ -132,14 +132,14 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
                     .parse()
                     .map_err(|_| input_error("--interval-seconds must be an integer"))?;
             }
-            _ => return Err(input_error(format!("unknown argument: {argument}"))),
+            _ => return Err(Box::new(input_error(format!("unknown argument: {argument}")))),
         }
     }
 
     if command == "sync" && interval_seconds < MIN_INTERVAL_SECONDS {
-        return Err(input_error(format!(
+        return Err(Box::new(input_error(format!(
             "repeat interval must be at least {MIN_INTERVAL_SECONDS} seconds"
-        )));
+        ))));
     }
 
     Ok(Config {
