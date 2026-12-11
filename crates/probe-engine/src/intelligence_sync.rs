@@ -89,9 +89,9 @@ pub fn reconcile_and_commit(
                 merged.kev_required_action = previous.kev_required_action.clone();
                 merged.kev_due_date = previous.kev_due_date.clone();
                 merged.cyber_centre_advisories = previous.cyber_centre_advisories.clone();
-                let mut sources: BTreeSet<_> = merged.sources.drain(..).collect();
-                sources.extend(previous.sources.iter().cloned());
-                merged.sources = sources.into_iter().collect();
+                for source in &previous.sources {
+                    if !merged.sources.contains(source) { merged.sources.push(source.clone()); }
+                }
             }
             candidate.upsert_cve(merged).map_err(|_| IntelligenceSyncError::InvalidCveRecord)?;
             summary.nvd_records_upserted += 1;
