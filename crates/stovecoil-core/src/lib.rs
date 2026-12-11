@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 //! Shared policy, scope and evidence types for Stovecoil.
 
+mod asset_intel;
+pub use asset_intel::*;
+
 mod cve_intel;
 pub use cve_intel::*;
 
