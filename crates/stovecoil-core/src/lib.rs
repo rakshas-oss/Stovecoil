@@ -10,6 +10,9 @@ pub use cve_intel::*;
 mod cyber_centre;
 pub use cyber_centre::*;
 
+mod cyber_centre_sync;
+pub use cyber_centre_sync::*;
+
 mod network_policy;
 pub use network_policy::*;
 
