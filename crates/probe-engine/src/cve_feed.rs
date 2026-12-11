@@ -2,8 +2,8 @@
 use reqwest::{redirect::Policy, Client};
 use serde_json::Value;
 use stovecoil_core::{
-    apply_cisa_kev_entry, apply_nvd_match_criteria_response, parse_nvd_cve_response, valid_cve_id, CveRecord,
-    IntelligenceError,
+    apply_cisa_kev_entry, apply_nvd_match_criteria_response, parse_nvd_cve_response,
+    valid_cve_id, CveRecord, IntelligenceError,
 };
 
 const NVD_CVE_ENDPOINT: &str = "https://services.nvd.nist.gov/rest/json/cves/2.0";
@@ -32,7 +32,10 @@ impl CveIntelligenceClient {
             .user_agent("Stovecoil-CVE-Intelligence/0.1")
             .build()
             .map_err(|error| CveFeedError::Transport(error.to_string()))?;
-        Ok(Self { client, nvd_last_request: tokio::sync::Mutex::new(None) })
+        Ok(Self {
+            client,
+            nvd_last_request: tokio::sync::Mutex::new(None),
+        })
     }
 
     /// Fetch and normalize one CVE from the official NVD 2.0 API.
@@ -56,14 +59,25 @@ impl CveIntelligenceClient {
     ///
     /// This uses one bounded page (maximum 500 criteria). If NVD reports more
     /// results, the operation fails closed and leaves unresolved criteria untouched.
-    pub async fn resolve_cpe_match_criteria(&self, record: &mut CveRecord) -> Result<(), CveFeedError> {
+    pub async fn resolve_cpe_match_criteria(
+        &self,
+        record: &mut CveRecord,
+    ) -> Result<(), CveFeedError> {
         if !valid_cve_id(&record.id) {
             return Err(CveFeedError::InvalidCveId);
         }
         self.wait_for_nvd_slot().await;
-        let response = self.client.get(NVD_CPE_MATCH_ENDPOINT)
-            .query(&[("cveIds", record.id.as_str()), ("resultsPerPage", MAX_MATCH_CRITERIA_RESULTS), ("startIndex", "0")])
-            .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
+        let response = self
+            .client
+            .get(NVD_CPE_MATCH_ENDPOINT)
+            .query(&[
+                ("cveIds", record.id.as_str()),
+                ("resultsPerPage", MAX_MATCH_CRITERIA_RESULTS),
+                ("startIndex", "0"),
+            ])
+            .send()
+            .await
+            .map_err(|error| CveFeedError::Transport(error.to_string()))?;
         if !response.status().is_success() {
             return Err(CveFeedError::HttpStatus(response.status().as_u16()));
         }
@@ -77,7 +91,9 @@ impl CveIntelligenceClient {
         if let Some(previous) = *last {
             let interval = std::time::Duration::from_secs(6);
             let elapsed = previous.elapsed();
-            if elapsed < interval { tokio::time::sleep(interval - elapsed).await; }
+            if elapsed < interval {
+                tokio::time::sleep(interval - elapsed).await;
+            }
         }
         *last = Some(std::time::Instant::now());
     }
