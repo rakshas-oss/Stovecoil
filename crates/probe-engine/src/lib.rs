@@ -2,7 +2,7 @@
 //! Synthetic and explicitly authorized live network probe execution.
 
 mod cve_feed;
-pub use cve_feed::{CisaKevCatalog, CisaKevFetchResult, CveFeedError, CveIntelligenceClient};
+pub use cve_feed::{CisaKevCatalog, CisaKevFetchResult, CveFeedError, CveIntelligenceClient, NvdModifiedWindow};
 
 mod cyber_centre_feed;
 pub use cyber_centre_feed::{CyberCentreClientError, CyberCentreFetchResult, CyberCentreFeedClient};
