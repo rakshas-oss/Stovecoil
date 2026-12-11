@@ -12,7 +12,7 @@ This document records the existing cross-repository contracts Stovecoil must con
 | YuKKi-OS | WASM guest hosting, worker process lifecycle, OS-specific containment, distributed placement and NUMA advice | Candidate execution supervisor and orchestration provider |
 | Overhauled | Broker task/lifecycle handling, native execution primitives, hardware backend selection, authenticated artifact receiver | Optional broker-side execution/acceleration and artifact-receiver integration |
 
-Stovecoil must not take over YuKKi-OS's guest runtime or Overhauled's broker/runtime responsibilities. The three YuKKi-OS crawler systems remain distinct and are not part of this integration.
+Stovecoil must not take over YuKKi-OS's guest runtime or Overhauled's broker/runtime responsibilities. The three crawler systems remain distinct. Stovecoil now defines separate, source-checked observation intake methods for the production HTTP asset crawler, NUMA-aware crawler, and Chaos Crawler; these adapters accept candidate observations only and do not take ownership of crawler execution.
 
 ## 2. Existing contracts and their actual limits
 
@@ -84,7 +84,7 @@ The initial live-network path is owned by Stovecoil and is authorized independen
 ## 4. Performance and compatibility constraints
 
 - Keep the synthetic local execution path independent of YuKKi-OS and Overhauled.
-- Do not route ordinary crawler fetching, page bodies or Chaos Crawler datasets through the Stovecoil adapter.
+- Do not route ordinary crawler fetching, page bodies or raw Chaos Crawler datasets through Stovecoil. Only bounded, metadata-oriented observations may cross the intake boundary; crawler hot paths remain independent.
 - Do not add a mandatory broker round trip to crawler or scheduler hot paths.
 - Preserve WSM1, YKSW and `wasm-handoff/1` wire identities.
 - Keep NUMA placement advisory unless the selected backend provides verified placement evidence. A preferred node is not a guarantee.

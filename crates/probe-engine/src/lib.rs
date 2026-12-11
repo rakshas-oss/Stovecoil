@@ -28,6 +28,14 @@ pub use assessment_api::{
     AssessmentExecutionProgress, AssessmentProbeJob, MAX_ASSESSMENT_BATCH_SIZE,
 };
 
+mod crawler_ingest;
+pub use crawler_ingest::{
+    CrawlerIngestError, CrawlerIngestOutcome, CrawlerIntake, CrawlerObservation,
+    CrawlerObservationKind, CrawlerSource, StoredCrawlerObservation,
+    CRAWLER_OBSERVATION_SCHEMA_VERSION, MAX_CRAWLER_OBSERVATION_BYTES,
+    MAX_CRAWLER_OBSERVATIONS,
+};
+
 mod intelligence_sync;
 pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
 
