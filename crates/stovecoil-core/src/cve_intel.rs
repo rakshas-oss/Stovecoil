@@ -263,6 +263,14 @@ mod tests {
     }
 
     #[test]
+    fn inactive_or_mismatched_criteria_are_not_resolved() {
+        let json = r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345","configurations":[{"nodes":[{"cpeMatch":[{"criteria":"cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*","matchCriteriaId":"11111111-1111-4111-8111-111111111111","vulnerable":true}]}]}]}}]}"#;
+        let mut record = parse_nvd_cve_response(json).unwrap();
+        let inactive = r#"{"totalResults":1,"matchStrings":[{"matchCriteriaId":"11111111-1111-4111-8111-111111111111","criteria":"cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*","status":"Inactive","matches":[{"cpeName":"cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*"}]}]}"#;
+        apply_nvd_match_criteria_response(&mut record, inactive).unwrap();
+        assert!(record.affected_cpe[0].resolved_cpe_names.is_none());
+    }
+    #[test]
     fn refuses_partial_match_criteria_pages() {
         let mut record = parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345"}}]}"#).unwrap();
         let partial = r#"{"totalResults":501,"matchStrings":[]}"#;
