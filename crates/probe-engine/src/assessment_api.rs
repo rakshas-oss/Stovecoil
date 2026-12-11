@@ -96,6 +96,31 @@ impl AssessmentExecutionApi {
     /// Request cancellation of waiting or in-flight work.
     pub fn cancel(&self) { self.coordinator.control().cancel(); }
 
+    /// Cancel an assessment that has no in-flight attempt.
+    pub fn cancel_idle(&mut self) -> Result<(), AssessmentExecutionError> {
+        self.coordinator.cancel_idle().map_err(Into::into)
+    }
+
+    /// Snapshot aggregate progress across all durable attempts in this assessment.
+    pub fn progress(&self) -> AssessmentExecutionProgress {
+        let attempts = self.coordinator.attempts();
+        let mut progress = AssessmentExecutionProgress {
+            assessment_id: self.coordinator.assessment_id().to_owned(),
+            total: attempts.len(),
+            ..AssessmentExecutionProgress::default()
+        };
+        for attempt in attempts {
+            match attempt.outcome {
+                ProbeAttemptOutcome::Started => progress.running += 1,
+                ProbeAttemptOutcome::Completed => progress.completed += 1,
+                ProbeAttemptOutcome::Failed => progress.failed += 1,
+                ProbeAttemptOutcome::Rejected => progress.rejected += 1,
+                ProbeAttemptOutcome::Cancelled => progress.cancelled += 1,
+            }
+        }
+        progress
+    }
+
     /// Complete the assessment after all submitted work has reached a terminal outcome.
     pub fn complete(&mut self) -> Result<(), AssessmentExecutionError> {
         self.coordinator.complete().map_err(Into::into)
