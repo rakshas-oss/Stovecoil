@@ -10,6 +10,7 @@ stovecoil-core = { path = "../stovecoil-core" }
 serde_json.workspace = true
 serde.workspace = true
 sha2 = "0.10"
+fs2.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
 tokio = { version = "1", features = ["macros", "sync", "time", "net", "io-util", "rt-multi-thread"] }
 url.workspace = true
