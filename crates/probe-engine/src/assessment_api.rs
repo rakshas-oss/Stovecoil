@@ -132,7 +132,7 @@ impl AssessmentExecutionApi {
         if self.coordinator.status()? != AssessmentStatus::Running {
             return Err(AssessmentCoordinatorError::InvalidState.into());
         }
-        let authorization = self.coordinator.authorization();
+        let authorization = self.coordinator.authorization().clone();
         let remaining = authorization.max_requests.saturating_sub(self.coordinator.reserved_requests()) as usize;
         if jobs.is_empty() || jobs.len() > MAX_ASSESSMENT_BATCH_SIZE
             || jobs.len() > authorization.max_requests as usize || jobs.len() > remaining {
@@ -150,11 +150,11 @@ impl AssessmentExecutionApi {
                 || !attempt_ids.insert(job.attempt_id.as_str()) {
                 return Err(AssessmentExecutionError::InvalidIdentity);
             }
-            validate_live_probe(&job.request, authorization, now)
+            validate_live_probe(&job.request, &authorization, now)
                 .map_err(|reason| AssessmentExecutionError::PreflightRejected {
                     job_id: job.request.job_id.clone(), reason,
                 })?;
-            validate_resolved_addresses(authorization, &job.pinned_addresses)
+            validate_resolved_addresses(&authorization, &job.pinned_addresses)
                 .map_err(|reason| AssessmentExecutionError::PreflightRejected {
                     job_id: job.request.job_id.clone(), reason,
                 })?;
