@@ -20,6 +20,7 @@ const MAX_MATCH_CRITERIA_RESULTS: &str = "500";
 /// references are treated as untrusted metadata and are never fetched.
 pub struct CveIntelligenceClient {
     client: Client,
+    nvd_last_request: tokio::sync::Mutex<Option<std::time::Instant>>,
 }
 impl CveIntelligenceClient {
     /// Construct a client with a finite timeout and no redirects or proxy inheritance.
@@ -31,7 +32,7 @@ impl CveIntelligenceClient {
             .user_agent("Stovecoil-CVE-Intelligence/0.1")
             .build()
             .map_err(|error| CveFeedError::Transport(error.to_string()))?;
-        Ok(Self { client })
+        Ok(Self { client, nvd_last_request: tokio::sync::Mutex::new(None) })
     }
 
     /// Fetch and normalize one CVE from the official NVD 2.0 API.
@@ -39,6 +40,7 @@ impl CveIntelligenceClient {
         if !valid_cve_id(cve_id) {
             return Err(CveFeedError::InvalidCveId);
         }
+        self.wait_for_nvd_slot().await;
         let response = self.client.get(NVD_CVE_ENDPOINT)
             .query(&[("cveId", cve_id)])
             .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
@@ -55,6 +57,7 @@ impl CveIntelligenceClient {
     /// This uses one bounded page (maximum 500 criteria). If NVD reports more
     /// results, the operation fails closed and leaves unresolved criteria untouched.
     pub async fn resolve_cpe_match_criteria(&self, record: &mut CveRecord) -> Result<(), CveFeedError> {
+        self.wait_for_nvd_slot().await;
         let response = self.client.get(NVD_CPE_MATCH_ENDPOINT)
             .query(&[("cveIds", record.id.as_str()), ("resultsPerPage", MAX_MATCH_CRITERIA_RESULTS), ("startIndex", "0")])
             .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
@@ -64,6 +67,16 @@ impl CveIntelligenceClient {
         let body = bounded_body(response, MAX_MATCH_CRITERIA_BYTES).await?;
         let text = std::str::from_utf8(&body).map_err(|_| CveFeedError::InvalidUtf8)?;
         apply_nvd_match_criteria_response(record, text).map_err(CveFeedError::Intelligence)
+    }
+    /// Pace NVD requests at no more than one every six seconds per client.
+    async fn wait_for_nvd_slot(&self) {
+        let mut last = self.nvd_last_request.lock().await;
+        if let Some(previous) = *last {
+            let interval = std::time::Duration::from_secs(6);
+            let elapsed = previous.elapsed();
+            if elapsed < interval { tokio::time::sleep(interval - elapsed).await; }
+        }
+        *last = Some(std::time::Instant::now());
     }
     /// Fetch the CISA KEV catalog once for reuse across many CVE records.
     pub async fn fetch_cisa_kev_catalog(&self) -> Result<CisaKevCatalog, CveFeedError> {
