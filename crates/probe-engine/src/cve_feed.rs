@@ -68,6 +68,46 @@ impl CveIntelligenceClient {
         parse_nvd_cve_response(text).map_err(CveFeedError::Intelligence)
     }
 
+    /// Fetch a complete, bounded NVD last-modified window.
+    /// Timestamps must be UTC RFC 3339 values ending in Z; windows are at most 120 days.
+    /// At most 5,000 records and 2,000 records per page are accepted. Any inconsistent
+    /// or incomplete page fails closed. Persist the returned end only after reconciliation.
+    pub async fn fetch_nvd_modified_window(&self, start: &str, end: &str) -> Result<NvdModifiedWindow, CveFeedError> {
+        validate_nvd_timestamp(start)?; validate_nvd_timestamp(end)?;
+        let a = parse_nvd_timestamp_seconds(start).ok_or(CveFeedError::InvalidNvdWindow)?;
+        let b = parse_nvd_timestamp_seconds(end).ok_or(CveFeedError::InvalidNvdWindow)?;
+        if start >= end || b.saturating_sub(a) > 120 * 86_400 { return Err(CveFeedError::InvalidNvdWindow); }
+        const PAGE: u64 = 2_000; const MAX: u64 = 5_000; const BYTES: usize = 8 * 1024 * 1024;
+        let mut offset = 0u64; let mut total_expected = None; let mut records = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        loop {
+            self.wait_for_nvd_slot().await;
+            let response = self.client.get(NVD_CVE_ENDPOINT)
+                .query(&[("lastModStartDate", start), ("lastModEndDate", end)])
+                .query(&[("resultsPerPage", PAGE.to_string()), ("startIndex", offset.to_string())])
+                .send().await.map_err(|e| CveFeedError::Transport(e.to_string()))?;
+            if !response.status().is_success() { return Err(CveFeedError::HttpStatus(response.status().as_u16())); }
+            let body = bounded_body(response, BYTES).await?;
+            let root: Value = serde_json::from_slice(&body).map_err(|_| CveFeedError::InvalidJson)?;
+            let total = root.get("totalResults").and_then(Value::as_u64).ok_or(CveFeedError::InvalidNvdPage)?;
+            let page_start = root.get("startIndex").and_then(Value::as_u64).ok_or(CveFeedError::InvalidNvdPage)?;
+            let page_size = root.get("resultsPerPage").and_then(Value::as_u64).ok_or(CveFeedError::InvalidNvdPage)?;
+            let items = root.get("vulnerabilities").and_then(Value::as_array).ok_or(CveFeedError::InvalidNvdPage)?;
+            if total > MAX || page_start != offset || page_size > PAGE || items.len() as u64 != page_size.min(total.saturating_sub(offset)) || total_expected.is_some_and(|v| v != total) { return Err(CveFeedError::InvalidNvdPage); }
+            total_expected = Some(total);
+            for item in items {
+                let wrapped = serde_json::json!({"vulnerabilities":[item]});
+                let record = parse_nvd_cve_response(&wrapped.to_string()).map_err(CveFeedError::Intelligence)?;
+                if !seen.insert(record.id.clone()) { return Err(CveFeedError::DuplicateCveId); }
+                records.push(record);
+            }
+            offset += items.len() as u64;
+            if offset >= total { break; }
+            if items.is_empty() { return Err(CveFeedError::InvalidNvdPage); }
+        }
+        Ok(NvdModifiedWindow { start: start.to_owned(), end: end.to_owned(), records })
+    }
+
     /// Resolve a CVE's NVD match criteria to the concrete CPE dictionary names.
     ///
     /// This uses one bounded page (maximum 500 criteria). If NVD reports more
@@ -169,6 +209,32 @@ impl CveIntelligenceClient {
     }
 }
 
+/// Complete bounded NVD modification window; commit its end only after durable reconciliation.
+#[derive(Debug)]
+pub struct NvdModifiedWindow { /// Query start timestamp.
+    pub start: String, /// Query end timestamp / checkpoint candidate.
+    pub end: String, /// Normalized records returned by NVD.
+    pub records: Vec<CveRecord>, }
+
+fn validate_nvd_timestamp(s: &str) -> Result<(), CveFeedError> {
+    let b=s.as_bytes();
+    let shape=b.len()>=20 && b.len()<=30 && b.get(4)==Some(&b'-') && b.get(7)==Some(&b'-') && b.get(10)==Some(&b'T') && b.get(13)==Some(&b':') && b.get(16)==Some(&b':') && b.last()==Some(&b'Z')
+      && [0..4,5..7,8..10,11..13,14..16,17..19].iter().all(|r| b[r.clone()].iter().all(u8::is_ascii_digit))
+      && (b.len()==20 || (b[19]==b'.' && b[20..b.len()-1].iter().all(u8::is_ascii_digit)));
+    if shape { Ok(()) } else { Err(CveFeedError::InvalidNvdWindow) }
+}
+fn parse_nvd_timestamp_seconds(s:&str)->Option<i64> {
+    let n=|r:std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
+    let (y,m,d,h,mi,se)=(n(0..4)?,n(5..7)?,n(8..10)?,n(11..13)?,n(14..16)?,n(17..19)?);
+    if !(1..=12).contains(&m)||h>23||mi>59||se>59{return None;}
+    let leap=y%4==0 && (y%100!=0 || y%400==0);
+    let month_days=match m {1|3|5|7|8|10|12=>31,4|6|9|11=>30,2=>if leap{29}else{28},_=>return None};
+    if d<1 || d>month_days{return None;}
+    let y=y-i64::from(m<=2); let era=y.div_euclid(400); let yoe=y-era*400; let mp=m+if m>2{-3}else{9};
+    let doy=(153*mp+2)/5+d-1; let doe=yoe*365+yoe/4-yoe/100+doy;
+    Some((era*146097+doe-719468)*86400+h*3600+mi*60+se)
+}
+
 /// A reusable snapshot of the CISA Known Exploited Vulnerabilities catalog.
 #[derive(Debug)]
 pub struct CisaKevCatalog {
@@ -260,6 +326,12 @@ pub enum CveFeedError {
     NotModifiedWithoutCheckpoint,
     /// Caller-supplied successful-fetch timestamp was empty or oversized.
     InvalidFetchedAt,
+    /// NVD modification window timestamps are malformed, reversed or too wide.
+    InvalidNvdWindow,
+    /// NVD pagination is inconsistent, incomplete or exceeds the result ceiling.
+    InvalidNvdPage,
+    /// A modification window contains duplicate CVE identifiers.
+    DuplicateCveId,
     /// HTTP transport failed.
     Transport(String),
     /// Normalization or enrichment failed.
@@ -269,3 +341,27 @@ impl std::fmt::Display for CveFeedError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
 }
 impl std::error::Error for CveFeedError {}
+
+#[cfg(test)]
+mod nvd_window_tests {
+    use super::*;
+    #[test]
+    fn accepts_utc_nvd_timestamps_and_fractional_seconds() {
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45Z").is_ok());
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45.123456Z").is_ok());
+    }
+    #[test]
+    fn rejects_non_utc_or_impossible_timestamps() {
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45+00:00").is_err());
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45.Z").is_err());
+        assert!(parse_nvd_timestamp_seconds("2026-02-30T12:30:45Z").is_none());
+        assert!(parse_nvd_timestamp_seconds("2026-02-29T12:30:45Z").is_none());
+        assert!(parse_nvd_timestamp_seconds("2024-02-29T12:30:45Z").is_some());
+    }
+    #[test]
+    fn converts_timestamps_to_monotonic_seconds() {
+        let earlier = parse_nvd_timestamp_seconds("2026-12-11T12:30:45Z").unwrap();
+        let later = parse_nvd_timestamp_seconds("2026-12-12T12:30:45Z").unwrap();
+        assert_eq!(later - earlier, 86_400);
+    }
+}

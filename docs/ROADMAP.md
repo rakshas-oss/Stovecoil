@@ -12,7 +12,8 @@
 - [x] Deterministic Cyber Centre snapshot reconciliation, stable identity fallback, update detection and serializable checkpoints (persistence-neutral).
 - [x] Conditional Cyber Centre HTTP requests using ETag/Last-Modified, with no-op handling for 304 responses.
 - [x] Conditional CISA KEV requests using ETag/Last-Modified, with no-op handling for 304 responses.
-- [ ] NVD incremental update windows, durable checkpoint storage and retention/compaction policy.
+- [x] Bounded NVD incremental modification windows with strict UTC bounds, pagination consistency checks and a 5,000-record ceiling (persistence-neutral).
+- [ ] Durable checkpoint storage and retention/compaction policy.
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
 - [x] Bounded CPE 2.3 source-to-target matching for NVD dictionary expansions (ANY/NA, permitted wildcards, escaping).
 - [x] KEV/CVSS/asset-criticality triage and approval-required probe proposals.
