@@ -13,6 +13,9 @@ pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
 mod intelligence_sync;
 pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
 
+mod intelligence_scheduler;
+pub use intelligence_scheduler::{run_intelligence_sync_once, FeedRunOutcome, IntelligenceSyncReport};
+
 use stovecoil_core::{AuthorizationScope, Evidence, PolicyError, TargetId};
 
 /// A deterministic test that can run only against an in-process synthetic fixture.
