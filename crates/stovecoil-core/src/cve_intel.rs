@@ -28,8 +28,8 @@ pub struct CveRecord {
     pub published: Option<String>,
     /// Last-modified timestamp from NVD.
     pub last_modified: Option<String>,
-    /// Affected CPE criteria strings from NVD configurations.
-    pub affected_cpe: Vec<String>,
+    /// CPE match records from NVD, including vulnerability and version-bound metadata.
+    pub affected_cpe: Vec<CpeMatch>,
     /// Reference URLs from the CVE record. Never fetched automatically.
     pub references: Vec<String>,
     /// Whether CISA lists this CVE as known exploited.
@@ -40,6 +40,23 @@ pub struct CveRecord {
     pub kev_due_date: Option<String>,
     /// Source records contributing to this normalized record.
     pub sources: Vec<IntelligenceSource>,
+}
+
+/// One NVD CPE match, retaining range bounds rather than flattening them away.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CpeMatch {
+    /// Formatted CPE 2.3 criteria string.
+    pub criteria: String,
+    /// Whether NVD marks this component as vulnerable.
+    pub vulnerable: bool,
+    /// Inclusive lower version bound, if supplied.
+    pub version_start_including: Option<String>,
+    /// Exclusive lower version bound, if supplied.
+    pub version_start_excluding: Option<String>,
+    /// Inclusive upper version bound, if supplied.
+    pub version_end_including: Option<String>,
+    /// Exclusive upper version bound, if supplied.
+    pub version_end_excluding: Option<String>,
 }
 
 /// Parse a single CVE from an NVD CVE API 2.0 response.
@@ -58,8 +75,8 @@ pub fn parse_nvd_cve_response(input: &str) -> Result<CveRecord, IntelligenceErro
 
     let (cvss_score, cvss_vector, cvss_version) = extract_cvss(cve.get("metrics"));
     let mut affected_cpe = Vec::new();
-    collect_cpe_criteria(cve.get("configurations"), &mut affected_cpe);
-    affected_cpe.sort();
+    collect_cpe_matches(cve.get("configurations"), &mut affected_cpe);
+    affected_cpe.sort_by(|a, b| a.criteria.cmp(&b.criteria));
     affected_cpe.dedup();
     let references = cve.get("references").and_then(Value::as_array)
         .map(|items| items.iter().filter_map(|item| item.get("url").and_then(Value::as_str).map(str::to_owned)).collect())
@@ -121,15 +138,22 @@ fn extract_cvss(metrics: Option<&Value>) -> (Option<f32>, Option<String>, Option
     (None, None, None)
 }
 
-fn collect_cpe_criteria(value: Option<&Value>, output: &mut Vec<String>) {
+fn collect_cpe_matches(value: Option<&Value>, output: &mut Vec<CpeMatch>) {
     match value {
         Some(Value::Object(map)) => {
             if let Some(criteria) = map.get("criteria").and_then(Value::as_str) {
-                output.push(criteria.to_owned());
+                output.push(CpeMatch {
+                    criteria: criteria.to_owned(),
+                    vulnerable: map.get("vulnerable").and_then(Value::as_bool).unwrap_or(false),
+                    version_start_including: map.get("versionStartIncluding").and_then(Value::as_str).map(str::to_owned),
+                    version_start_excluding: map.get("versionStartExcluding").and_then(Value::as_str).map(str::to_owned),
+                    version_end_including: map.get("versionEndIncluding").and_then(Value::as_str).map(str::to_owned),
+                    version_end_excluding: map.get("versionEndExcluding").and_then(Value::as_str).map(str::to_owned),
+                });
             }
-            for child in map.values() { collect_cpe_criteria(Some(child), output); }
+            for child in map.values() { collect_cpe_matches(Some(child), output); }
         }
-        Some(Value::Array(items)) => for child in items { collect_cpe_criteria(Some(child), output); },
+        Some(Value::Array(items)) => for child in items { collect_cpe_matches(Some(child), output); },
         _ => {}
     }
 }
@@ -157,7 +181,7 @@ mod tests {
 
     #[test]
     fn parses_nvd_cve_and_cvss_with_provenance() {
-        let json = r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345","published":"2026-12-01T00:00:00.000","lastModified":"2026-12-02T00:00:00.000","descriptions":[{"lang":"en","value":"Example flaw"}],"metrics":{"cvssMetricV31":[{"cvssData":{"baseScore":9.8,"vectorString":"CVSS:3.1/AV:N"}}]},"configurations":[{"nodes":[{"cpeMatch":[{"criteria":"cpe:2.3:a:vendor:product:1.0:*:*:*:*:*:*:*"}]}]}],"references":[{"url":"https://vendor.example/advisory"}]}}]}"#;
+        let json = r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345","published":"2026-12-01T00:00:00.000","lastModified":"2026-12-02T00:00:00.000","descriptions":[{"lang":"en","value":"Example flaw"}],"metrics":{"cvssMetricV31":[{"cvssData":{"baseScore":9.8,"vectorString":"CVSS:3.1/AV:N"}}]},"configurations":[{"nodes":[{"cpeMatch":[{"criteria":"cpe:2.3:a:vendor:product:1.0:*:*:*:*:*:*:*","vulnerable":true}]}]}],"references":[{"url":"https://vendor.example/advisory"}]}}]}"#;
         let record = parse_nvd_cve_response(json).unwrap();
         assert_eq!(record.id, "CVE-2026-12345");
         assert_eq!(record.cvss_score, Some(9.8));
