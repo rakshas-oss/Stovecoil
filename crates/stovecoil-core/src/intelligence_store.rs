@@ -1,5 +1,6 @@
 //! Crash-conscious, bounded local persistence for normalized intelligence snapshots.
 use crate::{valid_cve_id, CveRecord, CyberCentreSyncIndex, FeedSyncCheckpoint};
+use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -152,12 +153,33 @@ impl IntelligenceSnapshot {
 /// Bounded local snapshot store using write-sync-rename commits.
 pub struct IntelligenceStore {
     path: PathBuf,
+    // The operating system releases this advisory lock when the process exits.
+    _lock_file: File,
 }
 
 impl IntelligenceStore {
     /// Open an existing store, or create an in-memory empty snapshot at a new path.
     pub fn open(path: impl Into<PathBuf>) -> Result<(Self, IntelligenceSnapshot), IntelligenceStoreError> {
-        let store = Self { path: path.into() };
+        let path = path.into();
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent).map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
+        let file_name = path.file_name().ok_or(IntelligenceStoreError::InvalidPath)?.to_string_lossy();
+        let lock_path = parent.join(format!("{file_name}.lock"));
+        let lock_file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(lock_path)
+            .map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
+        lock_file.try_lock_exclusive().map_err(|error| {
+            if error.kind() == std::io::ErrorKind::WouldBlock {
+                IntelligenceStoreError::StoreLocked
+            } else {
+                IntelligenceStoreError::Io(error.to_string())
+            }
+        })?;
+        let store = Self { path, _lock_file: lock_file };
         let snapshot = store.load()?;
         Ok((store, snapshot))
     }
@@ -227,6 +249,8 @@ pub enum IntelligenceStoreError {
     Serialization,
     /// Store path has no file name.
     InvalidPath,
+    /// Another process or open store currently owns the exclusive writer lock.
+    StoreLocked,
 }
 
 impl std::fmt::Display for IntelligenceStoreError {
@@ -281,6 +305,25 @@ mod tests {
         snapshot.cve_records.insert("CVE-2026-99999".into(), sample());
         assert_eq!(store.commit(&snapshot), Err(IntelligenceStoreError::InvalidRecord));
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn rejects_a_second_writer_until_the_first_store_is_dropped() {
+        let path = path();
+        let (first, _) = IntelligenceStore::open(&path).unwrap();
+        assert!(matches!(
+            IntelligenceStore::open(&path),
+            Err(IntelligenceStoreError::StoreLocked)
+        ));
+        drop(first);
+        let (second, _) = IntelligenceStore::open(&path).unwrap();
+        drop(second);
+        let _ = fs::remove_file(&path);
+        let lock_path = path.with_file_name(format!(
+            "{}.lock",
+            path.file_name().unwrap().to_string_lossy()
+        ));
+        let _ = fs::remove_file(lock_path);
     }
 
     #[test]
