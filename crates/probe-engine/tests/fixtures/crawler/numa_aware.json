@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "source": "numa_aware",
+  "source_instance": "numa-worker-pool-a",
+  "observation_id": "placement-000019",
+  "observed_at_unix_ms": 1800000000001,
+  "kind": "placement_telemetry",
+  "target": "collection:shard-19",
+  "endpoint": null,
+  "summary": "Collection shard placement telemetry",
+  "metadata": {
+    "node_id": "node-a",
+    "numa_node": "1",
+    "placement_verification": "advisory"
+  }
+}
