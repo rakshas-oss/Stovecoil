@@ -1,0 +1,187 @@
+//! Normalized vulnerability intelligence records and NVD/CISA parsing.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Provenance of an imported vulnerability record.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum IntelligenceSource {
+    /// National Vulnerability Database CVE API 2.0.
+    Nvd,
+    /// CISA Known Exploited Vulnerabilities catalog.
+    CisaKev,
+}
+
+/// A normalized CVE record. Feed content is intelligence, never authorization.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CveRecord {
+    /// Canonical CVE identifier.
+    pub id: String,
+    /// English description when supplied.
+    pub description: Option<String>,
+    /// CVSS base score when supplied by NVD.
+    pub cvss_score: Option<f32>,
+    /// CVSS vector string when supplied by NVD.
+    pub cvss_vector: Option<String>,
+    /// CVSS version label.
+    pub cvss_version: Option<String>,
+    /// Publication timestamp from NVD.
+    pub published: Option<String>,
+    /// Last-modified timestamp from NVD.
+    pub last_modified: Option<String>,
+    /// Affected CPE criteria strings from NVD configurations.
+    pub affected_cpe: Vec<String>,
+    /// Reference URLs from the CVE record. Never fetched automatically.
+    pub references: Vec<String>,
+    /// Whether CISA lists this CVE as known exploited.
+    pub in_cisa_kev: bool,
+    /// CISA required action, if present.
+    pub kev_required_action: Option<String>,
+    /// CISA remediation due date, if present.
+    pub kev_due_date: Option<String>,
+    /// Source records contributing to this normalized record.
+    pub sources: Vec<IntelligenceSource>,
+}
+
+/// Parse a single CVE from an NVD CVE API 2.0 response.
+pub fn parse_nvd_cve_response(input: &str) -> Result<CveRecord, IntelligenceError> {
+    let root: Value = serde_json::from_str(input).map_err(|_| IntelligenceError::InvalidJson)?;
+    let cve = root.get("vulnerabilities")
+        .and_then(Value::as_array)
+        .and_then(|items| items.first())
+        .and_then(|item| item.get("cve"))
+        .ok_or(IntelligenceError::MissingCve)?;
+    let id = cve.get("id").and_then(Value::as_str)
+        .filter(|id| valid_cve_id(id)).ok_or(IntelligenceError::InvalidCveId)?.to_owned();
+    let description = cve.get("descriptions").and_then(Value::as_array)
+        .and_then(|items| items.iter().find(|item| item.get("lang").and_then(Value::as_str) == Some("en")))
+        .and_then(|item| item.get("value")).and_then(Value::as_str).map(str::to_owned);
+
+    let (cvss_score, cvss_vector, cvss_version) = extract_cvss(cve.get("metrics"));
+    let mut affected_cpe = Vec::new();
+    collect_cpe_criteria(cve.get("configurations"), &mut affected_cpe);
+    affected_cpe.sort();
+    affected_cpe.dedup();
+    let references = cve.get("references").and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(|item| item.get("url").and_then(Value::as_str).map(str::to_owned)).collect())
+        .unwrap_or_default();
+
+    Ok(CveRecord {
+        id,
+        description,
+        cvss_score,
+        cvss_vector,
+        cvss_version,
+        published: cve.get("published").and_then(Value::as_str).map(str::to_owned),
+        last_modified: cve.get("lastModified").and_then(Value::as_str).map(str::to_owned),
+        affected_cpe,
+        references,
+        in_cisa_kev: false,
+        kev_required_action: None,
+        kev_due_date: None,
+        sources: vec![IntelligenceSource::Nvd],
+    })
+}
+
+/// Enrich an NVD record from a parsed CISA KEV catalog entry.
+pub fn apply_cisa_kev_entry(record: &mut CveRecord, entry: &Value) -> Result<(), IntelligenceError> {
+    let id = entry.get("cveID").and_then(Value::as_str)
+        .filter(|id| valid_cve_id(id)).ok_or(IntelligenceError::InvalidCveId)?;
+    if id != record.id {
+        return Err(IntelligenceError::CveIdMismatch);
+    }
+    record.in_cisa_kev = true;
+    record.kev_required_action = entry.get("requiredAction").and_then(Value::as_str).map(str::to_owned);
+    record.kev_due_date = entry.get("dueDate").and_then(Value::as_str).map(str::to_owned);
+    if !record.sources.contains(&IntelligenceSource::CisaKev) {
+        record.sources.push(IntelligenceSource::CisaKev);
+    }
+    Ok(())
+}
+
+/// Validate the canonical CVE identifier shape before using it in a query or key.
+pub fn valid_cve_id(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("CVE-") else { return false };
+    let Some((year, number)) = rest.split_once('-') else { return false };
+    year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit())
+        && (4..=19).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn extract_cvss(metrics: Option<&Value>) -> (Option<f32>, Option<String>, Option<String>) {
+    let Some(metrics) = metrics else { return (None, None, None) };
+    for (key, version) in [("cvssMetricV40", "4.0"), ("cvssMetricV31", "3.1"), ("cvssMetricV30", "3.0"), ("cvssMetricV2", "2.0")] {
+        if let Some(item) = metrics.get(key).and_then(Value::as_array).and_then(|items| items.first()) {
+            let data = item.get("cvssData").unwrap_or(item);
+            let score = data.get("baseScore").and_then(Value::as_f64).map(|v| v as f32);
+            let vector = data.get("vectorString").and_then(Value::as_str).map(str::to_owned);
+            if score.is_some() || vector.is_some() {
+                return (score, vector, Some(version.to_owned()));
+            }
+        }
+    }
+    (None, None, None)
+}
+
+fn collect_cpe_criteria(value: Option<&Value>, output: &mut Vec<String>) {
+    match value {
+        Some(Value::Object(map)) => {
+            if let Some(criteria) = map.get("criteria").and_then(Value::as_str) {
+                output.push(criteria.to_owned());
+            }
+            for child in map.values() { collect_cpe_criteria(Some(child), output); }
+        }
+        Some(Value::Array(items)) => for child in items { collect_cpe_criteria(Some(child), output); },
+        _ => {}
+    }
+}
+
+/// Errors while validating or parsing vulnerability intelligence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum IntelligenceError {
+    /// Input is not valid JSON.
+    InvalidJson,
+    /// NVD response contains no CVE record.
+    MissingCve,
+    /// CVE identifier is not canonical.
+    InvalidCveId,
+    /// KEV entry belongs to a different CVE.
+    CveIdMismatch,
+}
+impl std::fmt::Display for IntelligenceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
+}
+impl std::error::Error for IntelligenceError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_nvd_cve_and_cvss_with_provenance() {
+        let json = r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345","published":"2026-12-01T00:00:00.000","lastModified":"2026-12-02T00:00:00.000","descriptions":[{"lang":"en","value":"Example flaw"}],"metrics":{"cvssMetricV31":[{"cvssData":{"baseScore":9.8,"vectorString":"CVSS:3.1/AV:N"}}]},"configurations":[{"nodes":[{"cpeMatch":[{"criteria":"cpe:2.3:a:vendor:product:1.0:*:*:*:*:*:*:*"}]}]}],"references":[{"url":"https://vendor.example/advisory"}]}}]}"#;
+        let record = parse_nvd_cve_response(json).unwrap();
+        assert_eq!(record.id, "CVE-2026-12345");
+        assert_eq!(record.cvss_score, Some(9.8));
+        assert_eq!(record.affected_cpe.len(), 1);
+        assert_eq!(record.references.len(), 1);
+        assert_eq!(record.sources, vec![IntelligenceSource::Nvd]);
+        assert!(!record.in_cisa_kev);
+    }
+
+    #[test]
+    fn kev_enrichment_requires_matching_cve() {
+        let mut record = parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345"}}]}"#).unwrap();
+        let entry = serde_json::json!({"cveID":"CVE-2026-12345","requiredAction":"Apply vendor mitigation","dueDate":"2026-12-31"});
+        apply_cisa_kev_entry(&mut record, &entry).unwrap();
+        assert!(record.in_cisa_kev);
+        assert_eq!(record.kev_due_date.as_deref(), Some("2026-12-31"));
+        let wrong = serde_json::json!({"cveID":"CVE-2026-99999"});
+        assert_eq!(apply_cisa_kev_entry(&mut record, &wrong), Err(IntelligenceError::CveIdMismatch));
+    }
+
+    #[test]
+    fn rejects_malformed_cve_identifiers() {
+        assert!(valid_cve_id("CVE-2026-12345"));
+        assert!(!valid_cve_id("CVE-26-123"));
+        assert!(!valid_cve_id("CVE-2026-ABC"));
+    }
+}
