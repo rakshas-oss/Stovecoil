@@ -226,7 +226,10 @@ fn validate_nvd_timestamp(s: &str) -> Result<(), CveFeedError> {
 fn parse_nvd_timestamp_seconds(s:&str)->Option<i64> {
     let n=|r:std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
     let (y,m,d,h,mi,se)=(n(0..4)?,n(5..7)?,n(8..10)?,n(11..13)?,n(14..16)?,n(17..19)?);
-    if !(1..=12).contains(&m)||!(1..=31).contains(&d)||h>23||mi>59||se>59{return None;}
+    if !(1..=12).contains(&m)||h>23||mi>59||se>59{return None;}
+    let leap=y%4==0 && (y%100!=0 || y%400==0);
+    let month_days=match m {1|3|5|7|8|10|12=>31,4|6|9|11=>30,2=>if leap{29}else{28},_=>return None};
+    if d<1 || d>month_days{return None;}
     let y=y-i64::from(m<=2); let era=y.div_euclid(400); let yoe=y-era*400; let mp=m+if m>2{-3}else{9};
     let doy=(153*mp+2)/5+d-1; let doe=yoe*365+yoe/4-yoe/100+doy;
     Some((era*146097+doe-719468)*86400+h*3600+mi*60+se)
@@ -338,3 +341,27 @@ impl std::fmt::Display for CveFeedError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
 }
 impl std::error::Error for CveFeedError {}
+
+#[cfg(test)]
+mod nvd_window_tests {
+    use super::*;
+    #[test]
+    fn accepts_utc_nvd_timestamps_and_fractional_seconds() {
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45Z").is_ok());
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45.123456Z").is_ok());
+    }
+    #[test]
+    fn rejects_non_utc_or_impossible_timestamps() {
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45+00:00").is_err());
+        assert!(validate_nvd_timestamp("2026-12-11T12:30:45.Z").is_err());
+        assert!(parse_nvd_timestamp_seconds("2026-02-30T12:30:45Z").is_none());
+        assert!(parse_nvd_timestamp_seconds("2026-02-29T12:30:45Z").is_none());
+        assert!(parse_nvd_timestamp_seconds("2024-02-29T12:30:45Z").is_some());
+    }
+    #[test]
+    fn converts_timestamps_to_monotonic_seconds() {
+        let earlier = parse_nvd_timestamp_seconds("2026-12-11T12:30:45Z").unwrap();
+        let later = parse_nvd_timestamp_seconds("2026-12-12T12:30:45Z").unwrap();
+        assert_eq!(later - earlier, 86_400);
+    }
+}
