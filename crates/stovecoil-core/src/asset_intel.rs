@@ -165,7 +165,7 @@ pub fn build_assessment_plan(
 fn priority(record: &CveRecord, asset: &InventoryAsset) -> u8 {
     let cvss = record.cvss_score.unwrap_or(0.0).clamp(0.0, 10.0);
     let score = (cvss * 6.5).round() as u16
-        + u16::from(asset.criticality) * 15 / 100
+        + u16::from(asset.criticality.min(100)) * 15 / 100
         + if record.in_cisa_kev { 25 } else { 0 };
     score.min(100) as u8
 }
