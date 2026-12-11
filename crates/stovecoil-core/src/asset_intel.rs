@@ -238,6 +238,7 @@ fn compare_component(source: &CpeComponent, target: &CpeComponent) -> ComponentM
         (CpeComponent::Any, _) => ComponentMatch::Match,
         (CpeComponent::NotApplicable, CpeComponent::NotApplicable) => ComponentMatch::Match,
         (CpeComponent::NotApplicable, CpeComponent::Any) => ComponentMatch::Indeterminate,
+        (CpeComponent::NotApplicable, CpeComponent::Pattern(tokens)) if contains_wildcard(tokens) => ComponentMatch::Indeterminate,
         (CpeComponent::NotApplicable, _) => ComponentMatch::Disjoint,
         (CpeComponent::Pattern(_), CpeComponent::Any) => ComponentMatch::Indeterminate,
         (CpeComponent::Pattern(_), CpeComponent::NotApplicable) => ComponentMatch::Disjoint,
