@@ -22,6 +22,12 @@ pub use assessment_store::{AssessmentAuditEvent, AssessmentAuditKind, Assessment
 mod assessment_coordinator;
 pub use assessment_coordinator::{AssessmentControl, AssessmentCoordinatorError, LiveAssessmentCoordinator};
 
+mod assessment_api;
+pub use assessment_api::{
+    AssessmentBatchReport, AssessmentExecutionApi, AssessmentExecutionError,
+    AssessmentExecutionProgress, AssessmentProbeJob, MAX_ASSESSMENT_BATCH_SIZE,
+};
+
 mod intelligence_sync;
 pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
 
