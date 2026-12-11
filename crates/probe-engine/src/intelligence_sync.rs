@@ -1,6 +1,6 @@
 //! Transactional reconciliation of completed feed results into durable intelligence state.
 use stovecoil_core::{
-    AdvisorySyncSummary, CyberCentreAdvisory, FeedFreshness, FeedSyncCheckpoint,
+    AdvisorySyncSummary, CyberCentreAdvisory, CveRecord, FeedFreshness, FeedSyncCheckpoint,
     FreshnessState, IntelligenceFeed, IntelligenceSnapshot, IntelligenceStore,
     IntelligenceStoreError, NvdSyncCheckpoint,
 };
@@ -109,6 +109,19 @@ pub fn reconcile_and_commit(
 
     if let Some((catalog, checkpoint)) = updates.cisa_kev {
         validate_checkpoint(&checkpoint)?;
+        // Preserve the full KEV catalog, including entries not yet present in NVD.
+        for id in catalog.cve_ids() {
+            if !candidate.cve_records.contains_key(id) {
+                candidate.upsert_cve(CveRecord {
+                    id: id.to_owned(), description: None, cvss_score: None,
+                    cvss_vector: None, cvss_version: None, published: None,
+                    last_modified: None, affected_cpe: Vec::new(), references: Vec::new(),
+                    in_cisa_kev: false, kev_required_action: None, kev_due_date: None,
+                    cyber_centre_advisories: Vec::new(),
+                    sources: vec![stovecoil_core::IntelligenceSource::CisaKev],
+                }).map_err(|_| IntelligenceSyncError::InvalidCveRecord)?;
+            }
+        }
         for record in candidate.cve_records.values_mut() {
             if catalog.enrich(record).map_err(|error: CveFeedError| IntelligenceSyncError::Kev(error.to_string()))? {
                 summary.kev_records_enriched += 1;
