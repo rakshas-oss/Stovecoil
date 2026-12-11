@@ -18,6 +18,7 @@ const MAX_METADATA_VALUE_BYTES: usize = 1_024;
 
 /// One of the three independently operated crawler systems.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CrawlerSource {
     /// Production network asset and WASM HTTP crawler.
     ProductionHttp,
@@ -29,6 +30,7 @@ pub enum CrawlerSource {
 
 /// Meaning of a crawler observation. Kinds are deliberately not executable commands.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CrawlerObservationKind {
     /// A discovered host or network asset candidate.
     AssetCandidate,
@@ -293,6 +295,31 @@ mod tests {
         assert!(matches!(intake.ingest_chaos(item.clone()), Ok(CrawlerIngestOutcome::Accepted { .. })));
         assert_eq!(intake.ingest_chaos(item), Ok(CrawlerIngestOutcome::Duplicate));
         assert_eq!(intake.len(), 1);
+    }
+
+    #[test]
+    fn crawler_json_fixtures_conform_to_the_versioned_wire_contract() {
+        let production: CrawlerObservation = serde_json::from_str(include_str!(
+            "../tests/fixtures/crawler/production_http.json"
+        )).unwrap();
+        let numa: CrawlerObservation = serde_json::from_str(include_str!(
+            "../tests/fixtures/crawler/numa_aware.json"
+        )).unwrap();
+        let chaos: CrawlerObservation = serde_json::from_str(include_str!(
+            "../tests/fixtures/crawler/chaos.json"
+        )).unwrap();
+
+        let mut intake = CrawlerIntake::new();
+        assert!(matches!(intake.ingest_production_http(production), Ok(CrawlerIngestOutcome::Accepted { .. })));
+        assert!(matches!(intake.ingest_numa_aware(numa), Ok(CrawlerIngestOutcome::Accepted { .. })));
+        assert!(matches!(intake.ingest_chaos(chaos), Ok(CrawlerIngestOutcome::Accepted { .. })));
+        assert_eq!(intake.len(), 3);
+    }
+
+    #[test]
+    fn serialized_enums_use_stable_snake_case_names() {
+        assert_eq!(serde_json::to_string(&CrawlerSource::ProductionHttp).unwrap(), "\\\"production_http\\\"");
+        assert_eq!(serde_json::to_string(&CrawlerObservationKind::PlacementTelemetry).unwrap(), "\\\"placement_telemetry\\\"");
     }
 
     #[test]
