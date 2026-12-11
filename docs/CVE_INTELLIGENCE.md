@@ -1,35 +1,39 @@
-# CVE intelligence ingestion and validation workflow
+# CVE intelligence, asset correlation and assessment proposals
 
-## Sources
+## Intelligence sources
 
-Stovecoil's first intelligence adapters use:
-- NVD CVE API 2.0 for canonical CVE records, descriptions, CVSS metrics, publication/modification timestamps, affected CPE criteria and references.
-- CISA Known Exploited Vulnerabilities (KEV) catalog for known-exploitation status, required action and due date.
+Stovecoil ingests NVD CVE API 2.0 records and enriches them from a bounded CISA Known Exploited Vulnerabilities (KEV) catalog snapshot. Normalized records retain source provenance, CVSS data, publication/modification timestamps, CPE criteria, version-bound metadata and advisory references.
 
-The NVD API is the preferred current interface and supports CVE lookup and incremental modification queries. The first implementation exposes single-CVE lookup; incremental synchronization, durable checkpoints and feed scheduling are later work. CISA KEV is downloaded as one bounded catalog snapshot and reused to enrich multiple records rather than fetched once per CVE.
+The feed client contacts only fixed official NVD and CISA endpoints, disables redirects and proxy inheritance, applies a finite timeout, and rejects oversized response bodies. Advisory reference URLs and free-text fields are stored as untrusted data and are never fetched or interpreted as instructions.
 
-## Trust and provenance
+## Asset inventory and matching
 
-Imported records retain their source labels and timestamps. CVE descriptions, affected-product criteria, reference URLs and required-action text are untrusted advisory data. Reference URLs are stored, not automatically opened or crawled. The feed client contacts only fixed official NVD and CISA endpoints, disables redirects and proxy inheritance, applies a finite timeout, and rejects oversized response bodies.
+The inventory is operator-maintained. Each entry has a stable asset ID, a separately managed assessment target ID, an installed CPE 2.3 string and an operator-assigned criticality score. Inventory membership is not network authorization.
 
-A CVE record is not an authorization grant. CISA KEV membership raises prioritization; it does not expand target scope or justify a probe. CVSS is severity context, not a direct measure of whether an operator's asset is vulnerable.
+The matcher is deliberately conservative:
+- It only considers NVD CPE entries explicitly marked `vulnerable: true`.
+- It requires a parseable CPE 2.3 formatted string and exact vendor/product identity.
+- Exact CPE component and version matches can produce `Affected`.
+- A definite vendor/product or exact-version mismatch produces `NotAffected`.
+- Wildcard product identity, wildcard versions, version-bound constraints, escaped CPE bindings and malformed CPE strings remain `Indeterminate`.
+- NVD versionStart/versionEnd constraints are retained in the normalized record, but are not ordered using generic string or semantic-version comparisons. A future comparator must implement the relevant CPE/NVD version semantics before classifying those ranges.
 
-## Intended workflow
+`NotAffected` means only that the supplied inventory CPE does not match the represented vulnerable criteria under this conservative matcher; it is not a universal guarantee that the asset is safe. `Affected` is a correlation signal, not proof of exploitability.
 
-1. Ingest and normalize NVD/CISA intelligence.
-2. Match affected CPE/version constraints against an operator-maintained asset inventory. Unknown or ambiguous versions remain unresolved rather than being guessed.
-3. Rank candidate findings using source freshness, KEV status, severity and asset criticality.
-4. Generate a proposed test plan from the reviewed Stovecoil test catalogue.
-5. Require explicit operator approval and a live authorization manifest for every target and test.
-6. Execute only low-impact checks already permitted by that manifest.
-7. Record evidence, source versions, probe policy and confidence. A banner/version match is an indication, not proof of exploitability.
+## Triage and proposed probes
 
-## Non-goals
+Candidates are ranked using KEV membership, CVSS score and operator-supplied asset criticality. The score is a triage priority, not a probability or exploitability estimate.
 
-This layer does not run exploit payloads, brute force credentials, modify target state, persist, evade detection or autonomously expand target scope. It does not route data through any YuKKi-OS crawler or Chaos Crawler. It does not treat an advisory's external references as trusted instructions.
+A proposal may include catalogue tests only for exact `Affected` matches. `Indeterminate` matches remain visible for operator review and do not generate probes. The resulting plan is data only: it contains no authorization token, does not resolve DNS, open sockets, schedule jobs or execute tests. Before any live request, an operator must separately approve the proposal and provide a valid, unexpired NetworkAuthorization with exact authority/path/method scope and pinned approved addresses. The live transport must enforce its own aggregate admission, rate, concurrency and cancellation controls before production use.
 
-## Current implementation boundary
+## Trust boundaries and non-goals
 
-Implemented: bounded NVD single-CVE retrieval, NVD JSON normalization, CISA KEV snapshot retrieval and matching-record enrichment, source provenance, CVSS fields, affected CPE criteria and advisory references.
+CVE or KEV intelligence never grants target authorization, expands target scope or launches a probe. CVSS/KEV influence prioritization only. Artifact trust, runtime capability, broker discovery and scheduler placement are also independent of assessment authorization.
 
-Not yet implemented: incremental feed synchronization/checkpointing, EPSS ingestion, durable intelligence storage, CPE/version inventory matching, automatic test-plan generation, operator approval UI, and scheduler integration. These remain separate milestones.
+This layer does not run exploit payloads, brute-force credentials, modify target state, persist, evade detection or autonomously expand scope. It does not route data through YuKKi-OS crawlers or the Chaos Crawler. It does not modify Overhauled, YuKKi-OS, WSM1 or YKSW contracts.
+
+## Implementation status
+
+Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, source provenance, CPE match metadata preservation, conservative exact-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
+
+Not implemented: full CPE 2.3 matching semantics, NVD version-range comparison, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
