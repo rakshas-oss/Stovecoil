@@ -91,3 +91,10 @@ The adapter is opt-in and called only when a host chooses to submit an observati
 The repository includes a wire-format guide and one JSON conformance fixture per source. Source-side emitters and integration conformance in the respective crawler repositories remain separate work. The current Stovecoil-only work does not modify YuKKi-OS or Overhauled.
 
 The queue is not a distributed broker, off-host backup, tamper-proof audit log, or remote ingestion service. Filesystem durability and backup behavior require deployment-specific qualification.
+
+
+## Queue backup and restore
+
+The local queue exposes `backup_to` and `restore_from` for operator-managed snapshots. Backup validates the in-memory snapshot, writes and syncs a unique temporary file, and publishes it with a no-overwrite hard link; an existing backup is never replaced. Restore reads at most 64 MiB, validates schema version, record bounds, sequence continuity, stable-identity uniqueness, review metadata, and promotion eligibility, then commits through the queue's existing write-sync-rename path. The destination queue must be opened normally first, so its exclusive writer lock remains held during restore.
+
+Backups preserve queue sequence numbers, source identity, original observations, and all review decisions. Restore replaces the destination snapshot; it does not merge records. Operators should restore into a new or explicitly selected destination and retain the source backup. A backup publication or restore that reports durability uncertainty may already be visible; inspect the destination before retrying. These APIs provide local snapshot handling, not off-host replication, encryption, tamper evidence, or filesystem power-loss qualification.
