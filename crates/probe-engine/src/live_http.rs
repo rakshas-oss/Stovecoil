@@ -111,22 +111,22 @@ pub async fn execute_live_probe(
     let mut body_truncated = false;
     if request.method == ProbeMethod::Get {
         let ceiling = u64::from(authorization.max_response_bytes);
-        if response.content_length().is_some_and(|length| length > ceiling) {
-            body_truncated = true;
-        }
-        while body_bytes_read < ceiling && !body_truncated {
+        let declared_too_large = response.content_length().is_some_and(|length| length > ceiling);
+        while body_bytes_read < ceiling {
             let Some(chunk) = response.chunk().await
                 .map_err(|error| LiveTransportError::Request(error.to_string()))? else { break };
             let remaining = ceiling - body_bytes_read;
             if chunk.len() as u64 > remaining {
                 body_bytes_read += remaining;
                 body_truncated = true;
-            } else {
-                body_bytes_read += chunk.len() as u64;
+                break;
             }
+            body_bytes_read += chunk.len() as u64;
         }
         if body_bytes_read == ceiling && !body_truncated {
-            if let Some(chunk) = response.chunk().await
+            if declared_too_large {
+                body_truncated = true;
+            } else if let Some(chunk) = response.chunk().await
                 .map_err(|error| LiveTransportError::Request(error.to_string()))? {
                 body_truncated = !chunk.is_empty();
             }
