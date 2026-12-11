@@ -4,7 +4,7 @@
 
 Stovecoil ingests NVD CVE API 2.0 records and enriches them from a bounded CISA Known Exploited Vulnerabilities (KEV) catalog snapshot. Normalized records retain source provenance, CVSS data, publication/modification timestamps, CPE criteria, version-bound metadata and advisory references.
 
-The feed client contacts only fixed official NVD and CISA endpoints, disables redirects and proxy inheritance, applies a finite timeout, and rejects oversized response bodies. Advisory reference URLs and free-text fields are stored as untrusted data and are never fetched or interpreted as instructions.
+The feed client contacts only fixed official NVD and CISA endpoints, disables redirects and proxy inheritance, applies a finite timeout, rejects oversized response bodies, and serializes NVD requests with a six-second minimum interval per client to respect unauthenticated API pacing. Advisory reference URLs and free-text fields are stored as untrusted data and are never fetched or interpreted as instructions.
 
 ## Asset inventory and matching
 
