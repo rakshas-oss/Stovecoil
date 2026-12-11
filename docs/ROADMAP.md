@@ -19,7 +19,8 @@
 - [x] Operator CLI for one-shot and repeat intelligence synchronization with bounded polling interval and cycle-boundary Ctrl-C shutdown.
 - [x] Exclusive OS advisory writer lock per local snapshot path; fail closed on concurrent open and release automatically on process exit.
 - [x] Recovery regression tests for malformed/truncated snapshots, size-ceiling rejection and orphan temporary-file handling.
-- [x] Bounded local snapshot backup and validated atomic restore APIs with regression tests.\n- [ ] Deployment-specific durability qualification and off-host backup/restore validation on supported local filesystems.
+- [x] Bounded local snapshot backup and validated atomic restore APIs with regression tests.
+- [ ] Deployment-specific durability qualification and off-host backup/restore validation on supported local filesystems.
 - [ ] Retention/compaction policy; do not delete records based on age alone.
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
 - [x] Bounded CPE 2.3 source-to-target matching for NVD dictionary expansions (ANY/NA, permitted wildcards, escaping).
@@ -37,5 +38,5 @@
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
 - [ ] Synthetic protocol corpus and fuzzing harness.
 - [ ] Adaptive ranking with offline evaluation.
-- [ ] Isolated validation lab and reproducible live HTTP(S) integration fixtures.
+- [x] Isolated local HTTP(S) integration fixtures for transport limits, redirects, pinned-address rejection, cancellation and rate pacing (CI verification pending).
 - [ ] Independent security review before production live assessment.
