@@ -12,7 +12,7 @@ pub enum IntelligenceSource {
 }
 
 /// A normalized CVE record. Feed content is intelligence, never authorization.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CveRecord {
     /// Canonical CVE identifier.
     pub id: String,
