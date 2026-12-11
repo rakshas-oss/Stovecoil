@@ -439,6 +439,7 @@ mod tests {
             in_cisa_kev: false,
             kev_required_action: None,
             kev_due_date: None,
+            cyber_centre_advisories: Vec::new(),
             sources: vec![IntelligenceSource::Nvd],
         }
     }
