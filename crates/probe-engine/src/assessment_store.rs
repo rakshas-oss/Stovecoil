@@ -360,7 +360,6 @@ impl AssessmentStore {
         attempt: ProbeAttemptRecord,
     ) -> Result<(), AssessmentStoreError> {
         if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
-        if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
         if attempt.attempt_id.is_empty() || attempt.attempt_id.len() > MAX_ID_BYTES
             || attempt.job_id.is_empty() || attempt.job_id.len() > MAX_ID_BYTES
             || attempt.started_at_unix_ms == 0
