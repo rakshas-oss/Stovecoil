@@ -1,6 +1,6 @@
 # Crawler interoperability
 
-**Status:** bounded Stovecoil-side intake contract implemented; live crawler connectors and durable queue are not yet implemented.
+**Status:** bounded Stovecoil-side intake, durable local queue, and local operator review commands are implemented. Source-side emitters and remote ingestion remain separate work.
 
 ## Design
 
@@ -18,7 +18,7 @@ The Rust API exposes `CrawlerObservation` with schema version, source, source-in
 
 Hard limits:
 - schema version is exactly 1;
-- 10,000 retained observations per intake instance;
+- 10,000 retained observations per intake/queue instance;
 - 16 KiB serialized envelope;
 - source-instance ID up to 128 bytes and observation ID up to 256 bytes;
 - target and endpoint up to 2 KiB each;
@@ -26,7 +26,7 @@ Hard limits:
 - at most 32 metadata entries, with 128-byte keys and 1 KiB values;
 - no silent eviction when capacity is reached.
 
-Duplicate identity is the tuple `(source, source_instance, observation_id)`. Repeated submissions return `Duplicate` and do not allocate another sequence. Accepted records receive a local monotonic sequence. The current implementation is an in-memory, single-process intake; it is not durable, distributed, or a message broker.
+Duplicate identity is the tuple `(source, source_instance, observation_id)`. Repeated submissions return the original queue sequence and do not allocate another record.
 
 ## Trust and authorization boundary
 
@@ -53,8 +53,41 @@ Collection and placement observations preserve node/shard and verifier metadata 
 
 Adversarial signals and synthetic scenarios remain explicitly marked by source identity and kind. They can inform offline test selection and defensive validation. They are not silently promoted to production asset discoveries or live probe jobs. A chaos-generated URL or payload is not permission to contact a real target.
 
+## Durable queue and review lifecycle
+
+`DurableCrawlerQueue` is an opt-in, local, single-host queue backed by a versioned JSON snapshot. An exclusive OS advisory lock prevents concurrent writers to the same queue path. The queue retains at most 10,000 observations and rejects new unique records at capacity; it never silently evicts older records. Each observation remains bounded by the existing 16 KiB wire limit, and the complete snapshot is capped at 64 MiB.
+
+Each mutation writes a unique sibling temporary file, syncs its contents, atomically renames it over the snapshot, and syncs the parent directory on Unix. A failure before rename leaves the prior snapshot authoritative. If rename succeeds but directory sync fails, the API reports `CommittedButDurabilityUnconfirmed`; the caller must reopen and inspect before retrying because the new snapshot may already be visible. The snapshot is validated on open; malformed, unsupported, duplicate-identity, or inconsistent sequence state fails closed.
+
+Stable identity remains `(source, source_instance, observation_id)`. Replayed submissions return the original queue sequence. Review decisions are one-way: pending records may be approved, rejected, or deferred once. Reviewer identity, timestamp, and rationale are required and persisted with the source observation.
+
+Only `production_http` asset, service, and endpoint candidates are eligible for inventory promotion. NUMA placement/collection telemetry and Chaos Crawler adversarial or synthetic observations remain reviewable evidence but cannot be promoted through this path. Approval creates a provenance-preserving inventory entry only. It does not create `NetworkAuthorization`, resolve DNS, pin addresses, create a live probe request, or dispatch assessment work. Live assessment still requires the independent authorization-first workflow described in Live network probing authorization.
+
+## Operator CLI
+
+The local CLI can inspect and review an existing queue without connecting to any crawler or network endpoint:
+
+```sh
+# Read-only inventory of retained observations and their review states
+cargo run -p stovecoil-cli -- crawler-list --queue ./state/crawler.json
+
+# Make a one-way review decision for a queue sequence
+cargo run -p stovecoil-cli -- crawler-review \
+  --queue ./state/crawler.json \
+  --sequence 12 \
+  --decision approve \
+  --reviewer operator-1 \
+  --rationale "Confirmed against approved inventory record"
+```
+
+The queue's exclusive lock applies to both commands. A review decision is terminal; there is no in-place edit or second decision. If a write reports durability uncertainty, reopen the queue and inspect the record before retrying. CLI output uses escaped debug formatting for untrusted crawler strings to avoid terminal control-sequence injection.
+
+This CLI is a local operator surface, not a remote service, authentication system, or distributed broker. The reviewer identifier is recorded provenance; deployment operators remain responsible for authenticating the person invoking the command and protecting the queue file.
+
 ## Performance and interoperability
 
 The adapter is opt-in and called only when a host chooses to submit an observation. It introduces no required crawler callback, network round trip, broker dependency, WASM runtime dependency, or background worker. The three source-specific methods validate the source and permitted kind before common bounded validation and deduplication.
 
-The repository now includes a wire-format guide and one JSON conformance fixture per source. Tests deserialize each fixture and submit it through its matching source-specific intake method; enum values use stable snake_case names. See [Crawler emitter guide](CRAWLER_EMITTER_GUIDE.md). These fixtures define the contract for source-side emitters, which remain separate work in the respective crawler repositories. A separately bounded durable queue and operator-reviewed inventory promotion remain future phases. The current Stovecoil-only work does not modify YuKKi-OS or Overhauled.
+The repository includes a wire-format guide and one JSON conformance fixture per source. Source-side emitters and integration conformance in the respective crawler repositories remain separate work. The current Stovecoil-only work does not modify YuKKi-OS or Overhauled.
+
+The queue is not a distributed broker, off-host backup, tamper-proof audit log, or remote ingestion service. Filesystem durability and backup behavior require deployment-specific qualification.
