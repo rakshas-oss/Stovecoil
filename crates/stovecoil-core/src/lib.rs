@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 //! Shared policy, scope and evidence types for Stovecoil.
 
+mod network_policy;
+pub use network_policy::*;
+
 use std::collections::BTreeSet;
 
 /// Stable identifier for an explicitly registered assessment target.

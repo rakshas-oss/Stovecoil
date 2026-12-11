@@ -1,14 +1,14 @@
 # Stovecoil
 
-**Adaptive adversarial security research for authorized environments.**
+**Adaptive security assessment and live network probing for explicitly authorized environments.**
 
-Stovecoil is a Rust-first security assessment and defensive-validation platform designed to integrate with Rakshas-OSS Overhauled (native execution and acceleration) and YuKKi-OS (distributed orchestration).
+Stovecoil is a Rust-first assessment platform intended to discover and evaluate real services within operator-approved scope. Its primary operational path is bounded live network probing; deterministic synthetic fixtures provide repeatable tests and offline development.
 
-## Current status
+## Current implementation status
 
-This bootstrap is a deliberately narrow, simulation-first foundation. It includes a Cargo workspace with typed assessment policy, deterministic synthetic probes, bounded execution settings, explicit authorization scope, and a draft C ABI for a future Overhauled C++ adapter.
+The repository contains the policy foundation, deterministic synthetic runner, and an initial asynchronous HTTP(S) transport primitive for explicitly authorized HEAD and bounded GET requests. The transport pins DNS resolution to operator-approved addresses, disables proxies and automatic redirects, verifies TLS against the original hostname, and caps response reads. Aggregate admission/rate scheduling and explicit job cancellation are not implemented yet; this is not production-ready live assessment.
 
-It does **not** perform live network scanning, exploitation, credential collection, persistence, lateral movement, or retaliation. Live assessment support requires explicit authorization, target scoping, rate limits, auditability, and a separate security review.
+Stovecoil does not authorize arbitrary internet scanning, credential attacks, persistence, stealth, destructive actions, or autonomous retaliation. Live use requires explicit operator authorization, exact target/path/method scope, pinned DNS addresses, finite rate and resource budgets, audit records, and cancellation.
 
 ## Quick start
 
@@ -19,7 +19,11 @@ cargo run -p stovecoil-cli -- demo
 
 ## Ownership boundaries
 
-Stovecoil owns assessment policy, evidence provenance and adaptive test selection. Overhauled owns native protocol/runtime primitives and accelerator backends. YuKKi-OS owns distributed placement, worker lifecycle and system-level resource scheduling. Stovecoil must not fork or silently duplicate those subsystems.
+Stovecoil owns assessment policy, target authorization, probe selection and evidence provenance. Overhauled owns native protocol/runtime primitives and accelerator backends. YuKKi-OS owns distributed placement, worker lifecycle and system-level resource scheduling. The three YuKKi-OS crawler systems remain separate and are not routed through Stovecoil.
+
+## Design
+
+See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md) and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
 
 ## License
 

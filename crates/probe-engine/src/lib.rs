@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
-//! Simulation-only probe engine. No network transport is implemented.
+//! Synthetic and explicitly authorized live network probe execution.
+
+mod live_http;
+pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
 
 use stovecoil_core::{AuthorizationScope, Evidence, PolicyError, TargetId};
 
