@@ -36,13 +36,23 @@ The Overhauled receiver is opt-in. Its typed receiver API, transport adapter, co
 
 YuKKi-OS provides `WasmWorkerSupervisor` with bounded concurrency, finite module size/fuel/wall-time configuration and a fresh worker process per invocation. The ordinary constructor is not an OS sandbox. Production use must select the matching platform-specific sandbox constructor and provision its prerequisites.
 
-- Linux requires non-root execution, delegated cgroup-v2 limits, Landlock and network-denying seccomp; missing controls fail closed.
+The current source-level YKSW v1 contract is narrower than a general assessment executor:
+
+- Request header is exactly 52 bytes: `YKSW` magic (4), version (1), three reserved zero bytes, big-endian fuel (8), big-endian module length (4), and SHA-256 module digest (32).
+- The request body contains only the bounded core-Wasm module bytes. The worker reads to EOF and rejects trailing bytes.
+- The worker verifies the module digest, executes the module, and returns exactly one big-endian `i32` (4 bytes). Extra stdout bytes are rejected.
+- The public supervisor entry point is `execute(&self, wasm: &[u8]) -> Result<i32, WasmWorkerError>`. There is no structured assessment input, structured evidence result, per-request cancellation token, or cancellation frame in this interface.
+- The supervisor enforces a wall-clock timeout around the process operation and configures kill-on-drop. This is not equivalent to a documented cooperative cancellation protocol or proof of child reaping under every cancellation race; those lifecycle guarantees require dedicated tests before Stovecoil relies on them.
+
+The platform constructors are distinct and fail closed when their required controls cannot be installed:
+
+- Linux requires non-root execution, delegated cgroup-v2 limits, Landlock and network-denying seccomp.
 - Windows uses a capability-free AppContainer, explicit inherited-handle allowlist and Job Object limits.
 - macOS currently uses deprecated `sandbox-exec`; it fails closed if unavailable, and its configured memory bound limits guest linear memory rather than full host/JIT RSS.
 
-The supervisor is a candidate containment primitive, not proof that Stovecoil's desired request/result ABI is already supported. Its current API and YKSW framing must be checked for the exact input/output semantics Stovecoil needs before an adapter is written. Never silently fall back to the unsandboxed constructor.
+**Integration decision:** YKSW v1 can be treated as an optional bounded module-validation/execution primitive only for workloads whose semantics genuinely fit its module-in/one-integer-out contract. It is not a suitable Stovecoil assessment-job ABI. Do not serialize assessment payloads into the module bytes, overload the integer result, or claim evidence transport through YKSW. Keep Stovecoil's deterministic synthetic runner as the execution path until a separately reviewed, backward-compatible YuKKi-OS extension supplies explicit bounded input/output and cancellation semantics.
 
-## 3. Proposed Stovecoil execution boundary
+### Stovecoil execution boundary
 
 The first integration should be an in-process Rust adapter trait with no network transport and no dependency on either repository's private implementation details.
 
@@ -51,13 +61,13 @@ Conceptual flow:
 1. Stovecoil validates an operator-approved assessment manifest, target scope, expiry, test catalogue version and aggregate resource budget.
 2. The planner selects a test that is already permitted by that immutable policy.
 3. A backend capability check determines whether a supported isolated execution path exists. Missing or uncertain isolation is a hard rejection for untrusted probe modules.
-4. YuKKi-OS may provide supervised worker execution only after the adapter proves bounded input/output, cancellation, process reaping and platform sandbox enforcement.
+4. YuKKi-OS may provide supervised worker execution only after a separately reviewed contract proves bounded structured input/output, cancellation, process reaping and platform sandbox enforcement. YKSW v1 does not meet that assessment-job contract.
 5. Overhauled may provide native broker computation only for work whose semantics fit its existing broker contract. It does not become the Wasm guest runtime.
 6. Stovecoil validates the returned execution receipt and evidence provenance, then records the result. A receipt is not itself proof that a finding is true.
 
 The adapter must not expose arbitrary shell commands, unrestricted host calls, guest networking, host credentials or implicit filesystem access.
 
-## 4. Assessment authorization is separate from artifact trust
+## 3. Assessment authorization is separate from artifact trust
 
 Every assessment job must be bound to:
 - an explicit operator/tenant identity and authorization record;
@@ -71,7 +81,7 @@ The policy engine is authoritative. Runtime capability offers, broker discovery,
 
 The bootstrap currently supports synthetic fixture identifiers only. Do not reinterpret a `fixture:` identifier as a hostname, IP address, URL or network target.
 
-## 5. Performance and compatibility constraints
+## 4. Performance and compatibility constraints
 
 - Keep the synthetic local execution path independent of YuKKi-OS and Overhauled.
 - Do not route ordinary crawler fetching, page bodies or Chaos Crawler datasets through the Stovecoil adapter.
@@ -81,12 +91,12 @@ The bootstrap currently supports synthetic fixture identifiers only. Do not rein
 - Use capability negotiation and explicit backend receipts; never infer GPU/NPU or sandbox enforcement from a requested backend.
 - Keep worker admission bounded and reject saturation rather than creating an unbounded queue.
 
-## 6. M1 acceptance gates
+## 5. M1 acceptance gates
 
 Before implementing a live adapter, all of the following must be demonstrated:
 
 1. A documented Stovecoil request/result model with canonical serialization and schema versioning.
-2. Exact YKSW input/output behavior and worker API compatibility, or an explicit, separately reviewed extension in YuKKi-OS.
+2. A versioned execution contract with structured bounded input/output; do not overload YKSW v1's module-only request and scalar response.
 3. Cancellation reaches the child, the child is reaped, and the admission slot is released on success, timeout, trap and supervisor cancellation.
 4. OS sandbox enforcement is tested on each supported OS; no unsandboxed fallback is possible in production configuration.
 5. Artifact signature/provenance is checked independently from assessment authorization.
