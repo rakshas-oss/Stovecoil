@@ -7,6 +7,9 @@ pub use asset_intel::*;
 mod cve_intel;
 pub use cve_intel::*;
 
+mod cyber_centre;
+pub use cyber_centre::*;
+
 mod network_policy;
 pub use network_policy::*;
 
