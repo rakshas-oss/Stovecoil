@@ -154,8 +154,7 @@ impl AssessmentSnapshot {
             }
             let mut ids = std::collections::BTreeSet::new();
             for attempt in &record.attempts {
-                if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
-        if attempt.attempt_id.is_empty() || attempt.attempt_id.len() > MAX_ID_BYTES
+                if attempt.attempt_id.is_empty() || attempt.attempt_id.len() > MAX_ID_BYTES
                     || attempt.job_id.is_empty() || attempt.job_id.len() > MAX_ID_BYTES
                     || !ids.insert(&attempt.attempt_id)
                     || attempt.started_at_unix_ms == 0
@@ -327,22 +326,24 @@ impl AssessmentStore {
         if record.status != AssessmentStatus::Running { return Ok(0); }
         if now_unix_ms < record.updated_at_unix_ms { return Err(AssessmentStoreError::InvalidTimestamp); }
         let mut recovered = Vec::new();
+        let recovery_time = record.attempts.iter().filter(|a| a.outcome == ProbeAttemptOutcome::Started)
+            .map(|a| a.started_at_unix_ms).fold(now_unix_ms.max(record.updated_at_unix_ms), u64::max);
         for attempt in &mut record.attempts {
             if attempt.outcome == ProbeAttemptOutcome::Started {
                 attempt.outcome = ProbeAttemptOutcome::Failed;
-                attempt.completed_at_unix_ms = now_unix_ms.max(attempt.started_at_unix_ms);
+                attempt.completed_at_unix_ms = recovery_time;
                 attempt.detail = Some("process interrupted before a terminal outcome was persisted".into());
                 recovered.push((attempt.attempt_id.clone(), attempt.completed_at_unix_ms));
             }
         }
-        record.updated_at_unix_ms = now_unix_ms;
+        record.updated_at_unix_ms = recovery_time;
         record.status = AssessmentStatus::Failed;
         let count = recovered.len();
         for (attempt_id, at) in recovered {
             Self::append_event(&mut candidate, assessment_id.to_owned(), at,
                 AssessmentAuditKind::AttemptRecorded { attempt_id, outcome: ProbeAttemptOutcome::Failed })?;
         }
-        Self::append_event(&mut candidate, assessment_id.to_owned(), now_unix_ms,
+        Self::append_event(&mut candidate, assessment_id.to_owned(), recovery_time,
             AssessmentAuditKind::StatusChanged { from: AssessmentStatus::Running, to: AssessmentStatus::Failed })?;
         self.commit_candidate(candidate)?;
         Ok(count)
@@ -356,6 +357,7 @@ impl AssessmentStore {
         authorization: &NetworkAuthorization,
         attempt: ProbeAttemptRecord,
     ) -> Result<(), AssessmentStoreError> {
+        if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
         if attempt.attempt_id.is_empty() || attempt.attempt_id.len() > MAX_ID_BYTES
             || attempt.job_id.is_empty() || attempt.job_id.len() > MAX_ID_BYTES
             || attempt.started_at_unix_ms == 0
