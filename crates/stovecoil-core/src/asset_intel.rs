@@ -18,11 +18,11 @@ pub struct InventoryAsset {
 /// Conservative result of comparing an inventory asset with one CVE.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum AssetMatchStatus {
-    /// Exact CPE product identity and exact version match a vulnerable NVD CPE criterion.
+    /// Inventory CPE matches an active NVD dictionary name for a vulnerable criterion.
     Affected,
-    /// Exact CPE product identity is known, but a version range or wildcard prevents a decision.
+    /// CPE or NVD expansion data is insufficient or ambiguous.
     Indeterminate,
-    /// All applicable vulnerable criteria are definitively inconsistent with this asset.
+    /// The original vulnerable CPE criterion is definitely disjoint from this asset.
     NotAffected,
 }
 
