@@ -30,7 +30,7 @@ pub fn run_simulation(
     scope: &AuthorizationScope,
     tests: &[SyntheticTest],
 ) -> Result<Vec<Evidence>, PolicyError> {
-    if tests.len() > scope.max_probes {
+    if tests.len() > scope.max_probes() {
         return Err(PolicyError::BudgetExceeded);
     }
 
