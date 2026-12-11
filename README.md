@@ -27,6 +27,10 @@ cargo run -p stovecoil-cli -- sync --store ./state/intelligence.json --interval-
 
 Stovecoil owns assessment policy, target authorization, probe selection and evidence provenance. Overhauled owns native protocol/runtime primitives and accelerator backends. YuKKi-OS owns distributed placement, worker lifecycle and system-level resource scheduling. The three YuKKi-OS crawler systems remain separate and are not routed through Stovecoil.
 
+## Live assessment execution
+
+The live assessment path now includes a durable coordinator and an operator-facing bounded batch API. The API preflights every caller-supplied request and pinned address before starting any attempt, dispatches sequentially through the existing aggregate scheduler, reports progress, supports cancellation, and exposes durable attempt/receipt retrieval. It does not discover targets, resolve DNS, expand authorization, or create a background scanner. See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md) for limits and operational semantics.
+
 ## Design
 
 See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [CVE intelligence synchronization](docs/CVE_INTELLIGENCE.md), and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
