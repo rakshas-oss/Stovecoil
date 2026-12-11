@@ -171,32 +171,56 @@ pub fn apply_nvd_match_criteria_response(
     record: &mut CveRecord,
     input: &str,
 ) -> Result<(), IntelligenceError> {
-    let root: Value = serde_json::from_str(input).map_err(|_| IntelligenceError::InvalidJson)?;
-    let entries = root.get("matchStrings").and_then(Value::as_array)
+    let root: Value = serde_json::from_str(input)
+        .map_err(|_| IntelligenceError::InvalidJson)?;
+    let entries = root
+        .get("matchStrings")
+        .and_then(Value::as_array)
         .ok_or(IntelligenceError::MissingMatchCriteria)?;
-    let total = root.get("totalResults").and_then(Value::as_u64)
+    let total = root
+        .get("totalResults")
+        .and_then(Value::as_u64)
         .ok_or(IntelligenceError::MissingMatchCriteria)?;
-    let start_index = root.get("startIndex").and_then(Value::as_u64)
+    let start_index = root
+        .get("startIndex")
+        .and_then(Value::as_u64)
         .ok_or(IntelligenceError::MissingMatchCriteria)?;
     if start_index != 0 || total > entries.len() as u64 {
         return Err(IntelligenceError::IncompleteMatchCriteria);
     }
 
     for entry in entries {
-        let Some(id) = entry.get("matchCriteriaId").and_then(Value::as_str) else { continue };
+        let Some(id) = entry.get("matchCriteriaId").and_then(Value::as_str) else {
+            continue;
+        };
         let Some(criterion) = record.affected_cpe.iter_mut().find(|item| {
-            item.match_criteria_id.as_deref().is_some_and(|known| known.eq_ignore_ascii_case(id))
-        }) else { continue };
-        let Some(criteria) = entry.get("criteria").and_then(Value::as_str) else { continue };
-        if !criteria.eq_ignore_ascii_case(&criterion.criteria) { continue; }
-        if entry.get("status").and_then(Value::as_str) != Some("Active") { continue; }
-        let Some(matches) = entry.get("matches").and_then(Value::as_array) else { continue };
+            item.match_criteria_id
+                .as_deref()
+                .is_some_and(|known| known.eq_ignore_ascii_case(id))
+        }) else {
+            continue;
+        };
+        let Some(criteria) = entry.get("criteria").and_then(Value::as_str) else {
+            continue;
+        };
+        if !criteria.eq_ignore_ascii_case(&criterion.criteria) {
+            continue;
+        }
+        if entry.get("status").and_then(Value::as_str) != Some("Active") {
+            continue;
+        }
+        let Some(matches) = entry.get("matches").and_then(Value::as_array) else {
+            continue;
+        };
         let mut names = Vec::with_capacity(matches.len());
         let mut valid = true;
         for item in matches {
             match item.get("cpeName").and_then(Value::as_str) {
                 Some(name) if name.starts_with("cpe:2.3:") => names.push(name.to_owned()),
-                _ => { valid = false; break; }
+                _ => {
+                    valid = false;
+                    break;
+                }
             }
         }
         if valid {
