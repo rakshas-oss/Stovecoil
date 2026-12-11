@@ -220,7 +220,7 @@ fn validate_nvd_timestamp(s: &str) -> Result<(), CveFeedError> {
     let b=s.as_bytes();
     let shape=b.len()>=20 && b.len()<=30 && b.get(4)==Some(&b'-') && b.get(7)==Some(&b'-') && b.get(10)==Some(&b'T') && b.get(13)==Some(&b':') && b.get(16)==Some(&b':') && b.last()==Some(&b'Z')
       && [0..4,5..7,8..10,11..13,14..16,17..19].iter().all(|r| b[r.clone()].iter().all(u8::is_ascii_digit))
-      && (b.len()==20 || (b[19]==b'.' && b[20..b.len()-1].iter().all(u8::is_ascii_digit)));
+      && (b.len()==20 || (b.len()>=22 && b[19]==b'.' && b[20..b.len()-1].iter().all(u8::is_ascii_digit)));
     if shape { Ok(()) } else { Err(CveFeedError::InvalidNvdWindow) }
 }
 fn parse_nvd_timestamp_seconds(s:&str)->Option<i64> {
