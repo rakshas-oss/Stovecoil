@@ -8,7 +8,7 @@ Stovecoil is a Rust-first assessment platform intended to discover and evaluate 
 
 The repository contains the policy foundation, deterministic synthetic runner, and an initial asynchronous HTTP(S) transport primitive for explicitly authorized HEAD and bounded GET requests. The transport pins DNS resolution to operator-approved addresses, disables proxies and automatic redirects, verifies TLS against the original hostname, and caps response reads. Aggregate admission/rate scheduling and explicit job cancellation are not implemented yet; this is not production-ready live assessment.
 
-Stovecoil does not authorize arbitrary internet scanning, credential attacks, persistence, stealth, destructive actions, or autonomous retaliation. Live use requires explicit operator authorization, exact target/path/method scope, pinned DNS addresses, finite rate and resource budgets, audit records, and cancellation.
+The CVE intelligence layer ingests NVD CVE 2.0 records and CISA KEV enrichment as advisory data. Intelligence never grants target authorization or triggers probes by itself. A future planner must match affected product/version evidence to an operator-inventoried asset and require explicit approval before creating a live probe. CVE references are stored as metadata and are never fetched automatically.\n\nStovecoil does not authorize arbitrary internet scanning, credential attacks, persistence, stealth, destructive actions, or autonomous retaliation. Live use requires explicit operator authorization, exact target/path/method scope, pinned DNS addresses, finite rate and resource budgets, audit records, and cancellation.
 
 ## Quick start
 

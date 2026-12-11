@@ -5,7 +5,7 @@
 - [x] Deterministic synthetic assessment runner.
 - [x] Out-of-scope and budget enforcement tests.
 - [x] Draft versioned C ABI contract.
-- [ ] Test catalogue schema and provenance format.
+- [x] Normalized NVD CVE 2.0 ingestion and CISA KEV enrichment with source provenance.\n- [ ] CVE-to-inventory matching with explicit CPE/version semantics and false-positive handling.\n- [ ] Advisory-driven probe-plan generation requiring operator approval.\n- [ ] Test catalogue schema and provenance format.
 - [ ] Signed assessment manifests and expiry.
 - [ ] Structured audit event stream.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
