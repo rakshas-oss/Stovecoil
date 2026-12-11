@@ -79,7 +79,7 @@ Every assessment job must be bound to:
 
 The policy engine is authoritative. Runtime capability offers, broker discovery, artifact signatures, scheduler hints and successful module activation do not grant target authorization. Adaptive ranking may reorder permitted tests but cannot change this manifest or widen scope.
 
-The bootstrap currently supports synthetic fixture identifiers only. Do not reinterpret a `fixture:` identifier as a hostname, IP address, URL or network target.
+The initial live-network path is owned by Stovecoil and is authorized independently of artifact trust. It accepts exact authorities, exact paths, HEAD/GET methods and operator-approved pinned IP addresses. The current request-policy module validates those constraints before transport. It does not yet implement socket I/O, TLS handling, redirect execution, rate scheduling or cancellation; do not claim live probing is operational until those pieces and their tests land. Synthetic fixture execution remains available for deterministic testing.
 
 ## 4. Performance and compatibility constraints
 
