@@ -274,9 +274,6 @@ fn is_literal_component(component: &CpeComponent) -> bool {
 
 fn contains_wildcard(tokens: &[CpeToken]) -> bool { tokens.iter().any(|token| matches!(token, CpeToken::Star | CpeToken::One)) }
 
-fn has_target_wildcards(target: &[CpeComponent]) -> bool {
-    target.iter().any(|component| matches!(component, CpeComponent::Pattern(tokens) if contains_wildcard(tokens)))
-}
 
 fn glob_matches(pattern: &[CpeToken], target: &[char]) -> bool {
     let (mut p, mut t) = (0, 0);
@@ -360,12 +357,13 @@ mod tests {
     }
 
     #[test]
-    fn nvd_expanded_range_matches_only_returned_dictionary_versions() {
+    fn nvd_expanded_range_keeps_unlisted_versions_indeterminate() {
         let mut cve = record("cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*", true);
         cve.affected_cpe[0].resolved_cpe_names = Some(vec!["cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*".into()]);
         assert_eq!(correlate_asset(&cve, &asset("1.2.3")).status, AssetMatchStatus::Affected);
-        assert_eq!(correlate_asset(&cve, &asset("1.2.4")).status, AssetMatchStatus::NotAffected);
+        assert_eq!(correlate_asset(&cve, &asset("1.2.4")).status, AssetMatchStatus::Indeterminate);
     }
+
     #[test]
     fn cpe_source_wildcards_match_concrete_inventory_components() {
         let mut cve = record("cpe:2.3:a:vendor:product:1.*:*:*:*:*:*:*:*", true);
