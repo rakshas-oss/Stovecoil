@@ -185,7 +185,7 @@ pub fn apply_nvd_match_criteria_response(
         .get("startIndex")
         .and_then(Value::as_u64)
         .ok_or(IntelligenceError::MissingMatchCriteria)?;
-    if start_index != 0 || total > entries.len() as u64 {
+    if start_index != 0 || total != entries.len() as u64 {
         return Err(IntelligenceError::IncompleteMatchCriteria);
     }
 
