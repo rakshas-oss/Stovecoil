@@ -103,6 +103,26 @@ impl LiveAssessmentCoordinator {
             .map(|record| record.status).ok_or(AssessmentCoordinatorError::NotFound)
     }
 
+    /// Stable assessment identifier.
+    pub fn assessment_id(&self) -> &str { &self.assessment_id }
+
+    /// Immutable authorization snapshot bound to this assessment.
+    pub fn authorization(&self) -> &NetworkAuthorization { &self.authorization }
+
+    /// Number of aggregate request slots already reserved by the scheduler.
+    pub fn reserved_requests(&self) -> u32 { self.scheduler.reserved_requests() }
+
+    /// Read-only view of durable attempt records.
+    pub fn attempts(&self) -> &[ProbeAttemptRecord] {
+        &self.store.assessments()[&self.assessment_id].attempts
+    }
+
+    /// Retrieve one durable attempt by its stable attempt identifier.
+    pub fn attempt(&self, attempt_id: &str) -> Option<&ProbeAttemptRecord> {
+        self.store.assessments().get(&self.assessment_id)?
+            .attempts.iter().find(|attempt| attempt.attempt_id == attempt_id)
+    }
+
     /// Begin execution. This transition is committed before any probe is admitted.
     pub fn start(&mut self) -> Result<(), AssessmentCoordinatorError> {
         if self.status()? != AssessmentStatus::Created {
