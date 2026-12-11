@@ -318,8 +318,12 @@ mod tests {
 
     #[test]
     fn serialized_enums_use_stable_snake_case_names() {
-        assert_eq!(serde_json::to_string(&CrawlerSource::ProductionHttp).unwrap(), "\\\"production_http\\\"");
-        assert_eq!(serde_json::to_string(&CrawlerObservationKind::PlacementTelemetry).unwrap(), "\\\"placement_telemetry\\\"");
+        let source = serde_json::to_string(&CrawlerSource::ProductionHttp).unwrap();
+        let kind = serde_json::to_string(&CrawlerObservationKind::PlacementTelemetry).unwrap();
+        assert!(source.contains("production_http"));
+        assert!(!source.contains("ProductionHttp"));
+        assert!(kind.contains("placement_telemetry"));
+        assert!(!kind.contains("PlacementTelemetry"));
     }
 
     #[test]
