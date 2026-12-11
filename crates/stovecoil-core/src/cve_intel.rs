@@ -41,6 +41,7 @@ pub struct CveRecord {
     /// CISA remediation due date, if present.
     pub kev_due_date: Option<String>,
     /// Cyber Centre advisory serials that explicitly mention this CVE.
+    #[serde(default)]
     pub cyber_centre_advisories: Vec<String>,
     /// Source records contributing to this normalized record.
     pub sources: Vec<IntelligenceSource>,
