@@ -47,8 +47,8 @@ impl CveIntelligenceClient {
         parse_nvd_cve_response(text).map_err(CveFeedError::Intelligence)
     }
 
-    /// Fetch the official CISA KEV catalog and enrich a matching normalized record.
-    pub async fn enrich_from_cisa_kev(&self, record: &mut CveRecord) -> Result<bool, CveFeedError> {
+    /// Fetch the CISA KEV catalog once for reuse across many CVE records.
+    pub async fn fetch_cisa_kev_catalog(&self) -> Result<CisaKevCatalog, CveFeedError> {
         let response = self.client.get(CISA_KEV_ENDPOINT)
             .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
         if !response.status().is_success() {
@@ -58,7 +58,28 @@ impl CveIntelligenceClient {
         let catalog: Value = serde_json::from_slice(&body).map_err(|_| CveFeedError::InvalidJson)?;
         let entries = catalog.get("vulnerabilities").and_then(Value::as_array)
             .ok_or(CveFeedError::InvalidCatalog)?;
-        if let Some(entry) = entries.iter().find(|entry| entry.get("cveID").and_then(Value::as_str) == Some(record.id.as_str())) {
+        let mut by_id = std::collections::BTreeMap::new();
+        for entry in entries {
+            let id = entry.get("cveID").and_then(Value::as_str)
+                .filter(|id| valid_cve_id(id)).ok_or(CveFeedError::InvalidCatalog)?;
+            by_id.insert(id.to_owned(), entry.clone());
+        }
+        Ok(CisaKevCatalog { entries: by_id })
+    }
+}
+
+
+/// A reusable snapshot of the CISA Known Exploited Vulnerabilities catalog.
+pub struct CisaKevCatalog {
+    entries: std::collections::BTreeMap<String, Value>,
+}
+impl CisaKevCatalog {
+    /// Return whether CISA currently lists this CVE as exploited.
+    pub fn contains(&self, cve_id: &str) -> bool { self.entries.contains_key(cve_id) }
+
+    /// Enrich a matching normalized record without another network request.
+    pub fn enrich(&self, record: &mut CveRecord) -> Result<bool, CveFeedError> {
+        if let Some(entry) = self.entries.get(&record.id) {
             apply_cisa_kev_entry(record, entry).map_err(CveFeedError::Intelligence)?;
             Ok(true)
         } else {
