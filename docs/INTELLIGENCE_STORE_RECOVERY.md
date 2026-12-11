@@ -20,7 +20,7 @@ These tests do not simulate power loss or prove filesystem durability. Deploymen
 
 ## Operator backup and restore
 
-`IntelligenceStore::backup_to` writes the currently validated snapshot to a new destination using create-new semantics; it refuses to overwrite an existing path and syncs the backup file before returning success. It does not modify the live store. A process interruption during backup can leave an incomplete destination; restore rejects malformed or truncated backups, and operators should remove an incomplete backup before retrying.
+`IntelligenceStore::backup_to` writes the currently validated snapshot to a unique sibling staging file, syncs it, then publishes it with an atomic hard-link operation. Publication fails if the destination already exists, and readers never see a partially written destination. The staging file is removed after publication and the parent directory is synced on Unix. Filesystems that do not support hard links fail the backup rather than falling back to a partial-write-prone path. If publication occurred but cleanup or directory durability confirmation fails, `BackupPublishedButDurabilityUnconfirmed` reports that the destination may already exist; inspect it before retrying. The live store is not modified.
 
 `IntelligenceStore::restore_from` reads a backup under the same 64 MiB bound, validates the complete snapshot and schema, then routes it through the normal write-sync-rename commit path. Invalid backups leave the committed store unchanged. Restore requires the caller to hold the store's exclusive local writer lock, as with all store operations.
 

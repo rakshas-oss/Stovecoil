@@ -16,6 +16,14 @@ Resolve the approved hostname, reject empty or malformed results, and require ev
 
 The first live backend is limited to body-less HEAD and bounded GET requests to explicitly listed paths. No request body, arbitrary headers, credentials, shell execution, exploit payloads, brute force, or state-changing methods are part of this tier. Response bodies are read only up to the authorization ceiling. Rate limits, concurrency and aggregate request budgets must be enforced by the transport scheduler, not merely recorded in a manifest.
 
+## Aggregate admission and cancellation
+
+`AssessmentProbeScheduler` is an opt-in per-assessment wrapper around the single-request transport. It consumes the authorization's total request, concurrency and requests-per-second limits across all callers sharing the scheduler. The scheduler enforces the existing hard ceilings (1,000 requests, 16 concurrent requests, 10 request starts/second); the authorization may choose lower limits. The finite request budget also bounds the number of admitted or waiting reservations, so callers cannot create an unbounded pending queue through this API.
+
+A request reserves one budget slot before waiting for concurrency. A cancelled or abandoned reservation is not refunded: this is intentionally conservative and prevents retries from bypassing the aggregate request ceiling. Dropping an `execute` future drops the transport future and releases its concurrency permit. Calling `cancel()` broadcasts cancellation to tasks waiting for capacity, waiting for their rate slot, or executing a request. Cancellation stops new admission and aborts in-flight `execute` calls through future drop. It does not provide a guarantee about remote-server processing after a request has already reached the network.
+
+All requests for one assessment must share the same scheduler instance. Creating separate schedulers for the same authorization creates separate budgets and is not a valid way to enforce one aggregate ceiling. The API is an execution primitive, not a background queue or autonomous scanner; the caller still supplies each explicitly authorized request and pinned addresses.
+
 ## Execution and audit
 
 Record the authorization/audit ID, exact requested URL, resolved and connected IP, method, timestamps, response status and selected headers, byte count, redirect chain, policy decision and terminal status. Redact secrets and avoid storing full response bodies by default. Cancellation must stop admission, abort in-flight work and release capacity; do not claim stronger semantics until backend tests prove them.

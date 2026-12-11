@@ -216,15 +216,34 @@ impl IntelligenceStore {
         if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
             return Err(IntelligenceStoreError::SnapshotTooLarge);
         }
-        let mut file = OpenOptions::new().write(true).create_new(true).open(backup_path)
-            .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
-        let result = file.write_all(&bytes).and_then(|()| file.sync_all());
-        if let Err(error) = result {
+        let parent = backup_path.parent().filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent).map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
+        let name = backup_path.file_name().ok_or(IntelligenceStoreError::InvalidPath)?.to_string_lossy();
+        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temp = parent.join(format!(".{name}.backup-tmp-{}-{sequence}", std::process::id()));
+        let result = (|| {
+            let mut file = OpenOptions::new().write(true).create_new(true).open(&temp)
+                .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
+            file.write_all(&bytes).and_then(|()| file.sync_all())
+                .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
             drop(file);
-            let _ = fs::remove_file(backup_path);
-            return Err(IntelligenceStoreError::Io(error.to_string()));
-        }
-        Ok(())
+            // A hard link publishes the fully synced file atomically and fails if the
+            // destination already exists; unlike writing the destination directly,
+            // readers can never observe a partially written backup.
+            fs::hard_link(&temp, backup_path)
+                .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
+            fs::remove_file(&temp).map_err(|error| {
+                IntelligenceStoreError::BackupPublishedButDurabilityUnconfirmed(error.to_string())
+            })?;
+            #[cfg(unix)]
+            File::open(parent).and_then(|directory| directory.sync_all()).map_err(|error| {
+                IntelligenceStoreError::BackupPublishedButDurabilityUnconfirmed(error.to_string())
+            })?;
+            Ok(())
+        })();
+        if result.is_err() { let _ = fs::remove_file(&temp); }
+        result
     }
 
     /// Validate a bounded backup and restore it through the normal atomic commit path.
@@ -320,6 +339,8 @@ pub enum IntelligenceStoreError {
     /// Rename committed the new snapshot, but post-rename durability could not be confirmed.
     /// Reload before deciding whether a retry is necessary.
     CommittedButDurabilityUnconfirmed(String),
+    /// Backup destination was published, but cleanup or directory durability confirmation failed.
+    BackupPublishedButDurabilityUnconfirmed(String),
 }
 
 impl std::fmt::Display for IntelligenceStoreError {
@@ -451,6 +472,34 @@ mod tests {
         store.commit(&replacement).unwrap();
         store.restore_from(&backup).unwrap();
         assert_eq!(store.load().unwrap(), snapshot);
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&backup);
+        let file_name = path.file_name().unwrap().to_string_lossy();
+        let _ = fs::remove_file(path.with_file_name(format!("{file_name}.lock")));
+    }
+
+    #[test]
+    fn backup_publication_never_overwrites_and_leaves_no_staging_file() {
+        let path = path();
+        let backup = path.with_extension("atomic-backup.json");
+        let (store, mut snapshot) = IntelligenceStore::open(&path).unwrap();
+        snapshot.upsert_cve(sample()).unwrap();
+        store.commit(&snapshot).unwrap();
+
+        store.backup_to(&backup).unwrap();
+        assert_eq!(store.restore_from(&backup), Ok(()));
+        assert!(matches!(store.backup_to(&backup), Err(IntelligenceStoreError::Io(_))));
+
+        let name = backup.file_name().unwrap().to_string_lossy();
+        let prefix = format!(".{name}.backup-tmp-");
+        let leftovers = fs::read_dir(backup.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+            .count();
+        assert_eq!(leftovers, 0, "successful backup should remove staging file");
 
         drop(store);
         let _ = fs::remove_file(&path);

@@ -32,7 +32,7 @@
 - [ ] Signed assessment approval manifests and expiry.
 - [ ] Test catalogue schema review and provenance format.
 - [ ] Structured audit event stream.
-- [ ] Aggregate live-probe request/rate/concurrency admission and coordinated cancellation.
+- [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
 - [ ] Synthetic protocol corpus and fuzzing harness.
