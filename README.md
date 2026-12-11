@@ -6,7 +6,7 @@ Stovecoil is a Rust-first assessment platform intended to discover and evaluate 
 
 ## Current implementation status
 
-The repository contains the policy foundation and deterministic synthetic runner. The live-network authorization model is being introduced as the next execution tier; a validated request is not yet a functioning transport backend. The first live tier is limited to explicitly allowlisted HTTP/HTTPS HEAD and bounded GET checks.
+The repository contains the policy foundation, deterministic synthetic runner, and an initial asynchronous HTTP(S) transport primitive for explicitly authorized HEAD and bounded GET requests. The transport pins DNS resolution to operator-approved addresses, disables proxies and automatic redirects, verifies TLS against the original hostname, and caps response reads. Aggregate admission/rate scheduling and explicit job cancellation are not implemented yet; this is not production-ready live assessment.
 
 Stovecoil does not authorize arbitrary internet scanning, credential attacks, persistence, stealth, destructive actions, or autonomous retaliation. Live use requires explicit operator authorization, exact target/path/method scope, pinned DNS addresses, finite rate and resource budgets, audit records, and cancellation.
 
