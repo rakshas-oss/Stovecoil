@@ -188,17 +188,33 @@ fn compare_cpe(criterion: &CpeMatch, installed: &str) -> AssetMatchStatus {
     for name in names {
         let Some(source) = parse_cpe(name) else { return AssetMatchStatus::Indeterminate; };
         if !source[..3].iter().all(is_literal_component) { return AssetMatchStatus::Indeterminate; }
-        let mut matched = true;
-        for (source_component, target_component) in source.iter().zip(&target) {
-            match compare_component(source_component, target_component) {
-                ComponentMatch::Match => {},
-                ComponentMatch::Disjoint => { matched = false; break; },
-                ComponentMatch::Indeterminate => { matched = false; unresolved = true; break; },
-            }
+        match compare_cpe_names(&source, &target) {
+            ComponentMatch::Match => return AssetMatchStatus::Affected,
+            ComponentMatch::Indeterminate => unresolved = true,
+            ComponentMatch::Disjoint => {},
         }
-        if matched { return AssetMatchStatus::Affected; }
     }
-    if unresolved || has_target_wildcards(&target) { AssetMatchStatus::Indeterminate } else { AssetMatchStatus::NotAffected }
+    if unresolved { return AssetMatchStatus::Indeterminate; }
+
+    // An absent dictionary match is not proof of absence for wildcard/range
+    // criteria: an inventory CPE may not yet exist in NVD's dictionary.
+    let Some(criteria) = parse_cpe(&criterion.criteria) else { return AssetMatchStatus::Indeterminate; };
+    match compare_cpe_names(&criteria, &target) {
+        ComponentMatch::Disjoint => AssetMatchStatus::NotAffected,
+        ComponentMatch::Match | ComponentMatch::Indeterminate => AssetMatchStatus::Indeterminate,
+    }
+}
+
+fn compare_cpe_names(source: &[CpeComponent], target: &[CpeComponent]) -> ComponentMatch {
+    let mut unresolved = false;
+    for (source_component, target_component) in source.iter().zip(target) {
+        match compare_component(source_component, target_component) {
+            ComponentMatch::Match => {},
+            ComponentMatch::Disjoint => return ComponentMatch::Disjoint,
+            ComponentMatch::Indeterminate => unresolved = true,
+        }
+    }
+    if unresolved { ComponentMatch::Indeterminate } else { ComponentMatch::Match }
 }
 
 /// Parse a bounded CPE 2.3 formatted string into its eleven components.
