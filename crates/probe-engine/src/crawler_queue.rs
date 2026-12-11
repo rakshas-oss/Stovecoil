@@ -83,6 +83,8 @@ pub enum CrawlerQueueError {
     Io,
     /// Rename committed but parent-directory durability is unconfirmed.
     CommittedButDurabilityUnconfirmed,
+    /// Backup path is invalid or aliases the active queue snapshot.
+    InvalidPath,
 }
 impl std::fmt::Display for CrawlerQueueError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
@@ -164,6 +166,68 @@ impl DurableCrawlerQueue {
             }),
             _ => None,
         }).collect()
+    }
+
+    /// Publish a validated snapshot backup without overwriting an existing destination.
+    /// The active queue is unchanged. The backup is linked into place only after its
+    /// temporary file has been fully written and synced.
+    pub fn backup_to(&self, backup_path: impl AsRef<Path>) -> Result<(), CrawlerQueueError> {
+        let backup_path = backup_path.as_ref();
+        if backup_path == self.path { return Err(CrawlerQueueError::InvalidPath); }
+        validate_snapshot(&self.snapshot)?;
+        let bytes = serde_json::to_vec(&self.snapshot).map_err(|_| CrawlerQueueError::Io)?;
+        if bytes.len() as u64 > MAX_SNAPSHOT_BYTES { return Err(CrawlerQueueError::SnapshotTooLarge); }
+        let parent = backup_path.parent().filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent).map_err(|_| CrawlerQueueError::Io)?;
+        let name = backup_path.file_name().and_then(|value| value.to_str())
+            .ok_or(CrawlerQueueError::InvalidPath)?;
+        let mut temp_path = PathBuf::new();
+        let mut temp_file = None;
+        for _ in 0..32 {
+            let suffix = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let candidate = parent.join(format!(".{name}.{}.{}.backup-tmp", std::process::id(), suffix));
+            match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                Ok(file) => { temp_path = candidate; temp_file = Some(file); break; }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(_) => return Err(CrawlerQueueError::Io),
+            }
+        }
+        let mut file = temp_file.ok_or(CrawlerQueueError::Io)?;
+        if file.write_all(&bytes).and_then(|_| file.sync_all()).is_err() {
+            let _ = fs::remove_file(&temp_path);
+            return Err(CrawlerQueueError::Io);
+        }
+        drop(file);
+        if fs::hard_link(&temp_path, backup_path).is_err() {
+            let _ = fs::remove_file(&temp_path);
+            return Err(CrawlerQueueError::Io);
+        }
+        if fs::remove_file(&temp_path).is_err() {
+            return Err(CrawlerQueueError::CommittedButDurabilityUnconfirmed);
+        }
+        #[cfg(unix)]
+        if File::open(parent).and_then(|directory| directory.sync_all()).is_err() {
+            return Err(CrawlerQueueError::CommittedButDurabilityUnconfirmed);
+        }
+        Ok(())
+    }
+
+    /// Restore a validated backup into this queue using the normal atomic commit path.
+    /// The destination queue's exclusive writer lock must already be held by this instance.
+    pub fn restore_from(&mut self, backup_path: impl AsRef<Path>) -> Result<(), CrawlerQueueError> {
+        let backup_path = backup_path.as_ref();
+        if backup_path == self.path { return Err(CrawlerQueueError::InvalidPath); }
+        let file = File::open(backup_path).map_err(|_| CrawlerQueueError::Io)?;
+        let length = file.metadata().map_err(|_| CrawlerQueueError::Io)?.len();
+        if length > MAX_SNAPSHOT_BYTES { return Err(CrawlerQueueError::SnapshotTooLarge); }
+        let mut bytes = Vec::with_capacity(length as usize);
+        file.take(MAX_SNAPSHOT_BYTES + 1).read_to_end(&mut bytes).map_err(|_| CrawlerQueueError::Io)?;
+        if bytes.len() as u64 > MAX_SNAPSHOT_BYTES { return Err(CrawlerQueueError::SnapshotTooLarge); }
+        let snapshot: QueueSnapshot = serde_json::from_slice(&bytes)
+            .map_err(|_| CrawlerQueueError::CorruptSnapshot)?;
+        validate_snapshot(&snapshot)?;
+        self.commit(snapshot)
     }
 
     /// Apply one explicit review decision. Approval never creates assessment authorization.
@@ -330,6 +394,61 @@ mod tests {
         }
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+    #[test]
+    fn backup_restore_preserves_sequences_provenance_and_reviews() {
+        let source = temp_path("backup-source");
+        let backup = temp_path("backup-copy");
+        let restored = temp_path("backup-restored");
+        {
+            let mut queue = DurableCrawlerQueue::open(&source).unwrap();
+            queue.enqueue(observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::AssetCandidate, "backup-a1")).unwrap();
+            queue.review(1, AssetReviewDecision::Approve, "operator-backup", 1_800_000_000_100,
+                "verified before backup").unwrap();
+            queue.enqueue(observation(CrawlerSource::Chaos, CrawlerObservationKind::SyntheticScenario, "backup-c1")).unwrap();
+            queue.backup_to(&backup).unwrap();
+            assert_eq!(queue.records().len(), 2);
+        }
+        {
+            let mut queue = DurableCrawlerQueue::open(&restored).unwrap();
+            queue.restore_from(&backup).unwrap();
+            let records = queue.records();
+            assert_eq!(records.len(), 2);
+            assert_eq!(records[0].sequence, 1);
+            assert_eq!(records[0].observation.source_instance, "fixture-emitter");
+            assert!(matches!(records[0].review, Some(AssetReview::Approved { .. })));
+            assert_eq!(records[1].sequence, 2);
+            assert_eq!(queue.promoted_assets().len(), 1);
+            assert_eq!(queue.enqueue(observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::AssetCandidate, "backup-a1")).unwrap(), 1);
+        }
+        let _ = fs::remove_file(&source);
+        let _ = fs::remove_file(format!("{}.lock", source.display()));
+        let _ = fs::remove_file(&backup);
+        let _ = fs::remove_file(&restored);
+        let _ = fs::remove_file(format!("{}.lock", restored.display()));
+    }
+
+    #[test]
+    fn backup_refuses_to_overwrite_and_restore_rejects_corruption() {
+        let source = temp_path("backup-guard-source");
+        let backup = temp_path("backup-guard-copy");
+        let restored = temp_path("backup-guard-restored");
+        let mut queue = DurableCrawlerQueue::open(&source).unwrap();
+        queue.enqueue(observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::EndpointCandidate, "guard-1")).unwrap();
+        queue.backup_to(&backup).unwrap();
+        assert_eq!(queue.backup_to(&backup), Err(CrawlerQueueError::Io));
+        fs::write(&backup, b"not a queue snapshot").unwrap();
+        let mut destination = DurableCrawlerQueue::open(&restored).unwrap();
+        assert_eq!(destination.restore_from(&backup), Err(CrawlerQueueError::CorruptSnapshot));
+        assert!(destination.records().is_empty());
+        drop(destination);
+        drop(queue);
+        let _ = fs::remove_file(&source);
+        let _ = fs::remove_file(format!("{}.lock", source.display()));
+        let _ = fs::remove_file(&backup);
+        let _ = fs::remove_file(&restored);
+        let _ = fs::remove_file(format!("{}.lock", restored.display()));
     }
 
     #[test]

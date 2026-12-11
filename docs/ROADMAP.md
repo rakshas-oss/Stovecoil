@@ -45,6 +45,7 @@
 - [x] Opt-in local durable bounded crawler queue with exclusive writer lock, stable-identity replay, atomic snapshot commits, restart validation, and explicit durability uncertainty.
 - [x] One-way operator review decisions with reviewer/timestamp/rationale; only production HTTP asset/service/endpoint candidates can be promoted into provenance-preserving inventory entries.
 - [x] Local CLI for read-only crawler queue inspection and explicit one-way operator review decisions.
+- [x] Validated local queue backup and atomic restore preserving sequence identity, provenance, and review decisions.
 - [ ] Filesystem fault-injection, power-loss, and deployment-specific queue durability qualification; off-host backup/restore.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
