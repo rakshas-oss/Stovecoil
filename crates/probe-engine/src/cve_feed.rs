@@ -330,8 +330,6 @@ pub enum CveFeedError {
     InvalidNvdWindow,
     /// NVD pagination is inconsistent, incomplete or exceeds the result ceiling.
     InvalidNvdPage,
-    /// A modification window contains duplicate CVE identifiers.
-    DuplicateCveId,
     /// HTTP transport failed.
     Transport(String),
     /// Normalization or enrichment failed.
