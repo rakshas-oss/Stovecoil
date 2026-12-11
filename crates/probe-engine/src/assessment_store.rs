@@ -134,13 +134,15 @@ impl AssessmentSnapshot {
             return Err(AssessmentStoreError::InvalidSnapshot);
         }
         let mut previous = 0;
+        let mut previous_time = 0;
         for event in &self.events {
             if event.sequence != previous + 1
                 || !self.assessments.contains_key(&event.assessment_id)
-                || event.at_unix_ms == 0 {
+                || event.at_unix_ms == 0 || event.at_unix_ms < previous_time {
                 return Err(AssessmentStoreError::InvalidSnapshot);
             }
             previous = event.sequence;
+            previous_time = event.at_unix_ms;
         }
         for (key, record) in &self.assessments {
             if key != &record.assessment_id
@@ -358,11 +360,13 @@ impl AssessmentStore {
         attempt: ProbeAttemptRecord,
     ) -> Result<(), AssessmentStoreError> {
         if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
+        if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
         if attempt.attempt_id.is_empty() || attempt.attempt_id.len() > MAX_ID_BYTES
             || attempt.job_id.is_empty() || attempt.job_id.len() > MAX_ID_BYTES
             || attempt.started_at_unix_ms == 0
             || attempt.completed_at_unix_ms < attempt.started_at_unix_ms
             || attempt.detail.as_ref().is_some_and(|v| v.len() > MAX_DETAIL_BYTES)
+            || attempt.outcome == ProbeAttemptOutcome::Started
             || (attempt.outcome == ProbeAttemptOutcome::Completed) != attempt.receipt.is_some() {
             return Err(AssessmentStoreError::InvalidAttempt);
         }
@@ -387,12 +391,9 @@ impl AssessmentStore {
         if existing.is_some_and(|index| record.attempts[index].outcome != ProbeAttemptOutcome::Started) {
             return Err(AssessmentStoreError::AlreadyExists);
         }
-        if attempt.completed_at_unix_ms < record.updated_at_unix_ms {
-            return Err(AssessmentStoreError::InvalidTimestamp);
-        }
         let attempt_id = attempt.attempt_id.clone();
         let outcome = attempt.outcome;
-        let at = attempt.completed_at_unix_ms;
+        let at = attempt.completed_at_unix_ms.max(record.updated_at_unix_ms);
         record.updated_at_unix_ms = at;
         if let Some(index) = existing {
             if record.attempts[index].job_id != attempt.job_id

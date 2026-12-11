@@ -32,6 +32,8 @@ pub enum AssessmentCoordinatorError {
     InvalidState,
     /// Authorization differs from the immutable snapshot bound at creation.
     AuthorizationMismatch,
+    /// Probe execution ended without a successful validated receipt.
+    ProbeFailed { outcome: ProbeAttemptOutcome, detail: String },
 }
 impl std::fmt::Display for AssessmentCoordinatorError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { write!(f, "{self:?}") }
@@ -159,7 +161,7 @@ impl LiveAssessmentCoordinator {
                             detail: Some(bounded_detail(&format!("receipt validation failed: {error}"))),
                             receipt: None,
                         })?;
-                        Err(AssessmentCoordinatorError::InvalidState)
+                        Err(AssessmentCoordinatorError::ProbeFailed { outcome: ProbeAttemptOutcome::Failed, detail: bounded_detail(&format!("receipt validation failed: {error}")) })
                     }
                 }
             }
@@ -178,7 +180,7 @@ impl LiveAssessmentCoordinator {
                 if cancelled {
                     self.store.transition(&self.assessment_id, AssessmentStatus::Cancelled, completed_at)?;
                 }
-                Err(AssessmentCoordinatorError::InvalidState)
+                Err(AssessmentCoordinatorError::ProbeFailed { outcome, detail: bounded_detail(&detail) })
             }
         }
     }
@@ -234,7 +236,7 @@ fn classify_error(error: &ProbeAdmissionError) -> (ProbeAttemptOutcome, String, 
             | NetworkPolicyError::MethodNotAuthorized
             | NetworkPolicyError::AuthorityNotAuthorized
             | NetworkPolicyError::PathNotAuthorized
-            | NetworkPolicyError::AddressNotApproved
+            | NetworkPolicyError::ResolvedAddressNotAuthorized
         )) => (ProbeAttemptOutcome::Rejected, error.to_string(), false),
         _ => (ProbeAttemptOutcome::Failed, error.to_string(), false),
     }
