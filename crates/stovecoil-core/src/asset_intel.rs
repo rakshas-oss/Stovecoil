@@ -228,7 +228,16 @@ fn compare_cpe(criterion: &CpeMatch, installed: &str) -> AssetMatchStatus {
     let Some(criteria) = parse_cpe(&criterion.criteria) else {
         return AssetMatchStatus::Indeterminate;
     };
-    match compare_cpe_names(&criteria, &target) {
+    let criteria_match = if criterion.version_start_including.is_some()
+        || criterion.version_start_excluding.is_some()
+        || criterion.version_end_including.is_some()
+        || criterion.version_end_excluding.is_some()
+    {
+        compare_cpe_names_except_version(&criteria, &target)
+    } else {
+        compare_cpe_names(&criteria, &target)
+    };
+    match criteria_match {
         ComponentMatch::Disjoint => AssetMatchStatus::NotAffected,
         ComponentMatch::Match | ComponentMatch::Indeterminate => AssetMatchStatus::Indeterminate,
     }
@@ -250,6 +259,27 @@ fn compare_cpe_names(source: &[CpeComponent], target: &[CpeComponent]) -> Compon
     }
 }
 
+fn compare_cpe_names_except_version(
+    source: &[CpeComponent],
+    target: &[CpeComponent],
+) -> ComponentMatch {
+    let mut unresolved = false;
+    for (index, (source_component, target_component)) in source.iter().zip(target).enumerate() {
+        if index == 3 {
+            continue;
+        }
+        match compare_component(source_component, target_component) {
+            ComponentMatch::Match => {},
+            ComponentMatch::Disjoint => return ComponentMatch::Disjoint,
+            ComponentMatch::Indeterminate => unresolved = true,
+        }
+    }
+    if unresolved {
+        ComponentMatch::Indeterminate
+    } else {
+        ComponentMatch::Match
+    }
+}
 /// Parse a bounded CPE 2.3 formatted string into its eleven components.
 fn parse_cpe(value: &str) -> Option<Vec<CpeComponent>> {
     if value.len() > 4096 || !value.starts_with("cpe:2.3:") {
