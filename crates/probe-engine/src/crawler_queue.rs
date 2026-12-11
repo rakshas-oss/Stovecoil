@@ -324,7 +324,24 @@ fn validate_snapshot(snapshot: &QueueSnapshot) -> Result<(), CrawlerQueueError> 
     Ok(())
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PersistFault {
+    None,
+    /// Simulate process loss after the temporary file is synced but before rename.
+    BeforeRename,
+    /// Simulate process loss after rename but before parent-directory sync.
+    AfterRename,
+}
+
 fn persist_snapshot(path: &Path, snapshot: &QueueSnapshot) -> Result<(), CrawlerQueueError> {
+    persist_snapshot_with_fault(path, snapshot, PersistFault::None)
+}
+
+fn persist_snapshot_with_fault(
+    path: &Path,
+    snapshot: &QueueSnapshot,
+    fault: PersistFault,
+) -> Result<(), CrawlerQueueError> {
     let bytes = serde_json::to_vec(snapshot).map_err(|_| CrawlerQueueError::Io)?;
     if bytes.len() as u64 > MAX_SNAPSHOT_BYTES { return Err(CrawlerQueueError::SnapshotTooLarge); }
     let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
@@ -346,9 +363,16 @@ fn persist_snapshot(path: &Path, snapshot: &QueueSnapshot) -> Result<(), Crawler
         return Err(CrawlerQueueError::Io);
     }
     drop(file);
+    if fault == PersistFault::BeforeRename {
+        // Deliberately leave the synced orphan in place, as a terminated process would.
+        return Err(CrawlerQueueError::Io);
+    }
     if fs::rename(&temp_path, path).is_err() {
         let _ = fs::remove_file(&temp_path);
         return Err(CrawlerQueueError::Io);
+    }
+    if fault == PersistFault::AfterRename {
+        return Err(CrawlerQueueError::CommittedButDurabilityUnconfirmed);
     }
     #[cfg(unix)]
     if File::open(parent).and_then(|directory| directory.sync_all()).is_err() {
@@ -449,6 +473,59 @@ mod tests {
         let _ = fs::remove_file(&backup);
         let _ = fs::remove_file(&restored);
         let _ = fs::remove_file(format!("{}.lock", restored.display()));
+    }
+
+    #[test]
+    fn crash_before_rename_keeps_previous_snapshot_and_ignores_orphan_temp() {
+        let path = temp_path("crash-before-rename");
+        {
+            let mut queue = DurableCrawlerQueue::open(&path).unwrap();
+            queue.enqueue(observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::AssetCandidate, "before-1")).unwrap();
+            let mut next = queue.snapshot.clone();
+            next.records.push(QueuedCrawlerObservation { sequence: 2,
+                observation: observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::EndpointCandidate, "before-2"),
+                review: None });
+            next.next_sequence = 3;
+            assert_eq!(persist_snapshot_with_fault(&path, &next, PersistFault::BeforeRename), Err(CrawlerQueueError::Io));
+            assert_eq!(queue.records().len(), 1);
+        }
+        {
+            let queue = DurableCrawlerQueue::open(&path).unwrap();
+            assert_eq!(queue.records().len(), 1);
+            assert_eq!(queue.records()[0].observation.observation_id, "before-1");
+        }
+        let parent = path.parent().unwrap_or_else(|| Path::new("."));
+        let prefix = format!(".{}.", path.file_name().unwrap().to_string_lossy());
+        if let Ok(entries) = fs::read_dir(parent) {
+            for entry in entries.flatten() {
+                if entry.file_name().to_string_lossy().starts_with(&prefix) { let _ = fs::remove_file(entry.path()); }
+            }
+        }
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+    #[test]
+    fn crash_after_rename_reports_uncertain_commit_and_recovers_new_snapshot() {
+        let path = temp_path("crash-after-rename");
+        {
+            let mut queue = DurableCrawlerQueue::open(&path).unwrap();
+            queue.enqueue(observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::AssetCandidate, "after-1")).unwrap();
+            let mut next = queue.snapshot.clone();
+            next.records.push(QueuedCrawlerObservation { sequence: 2,
+                observation: observation(CrawlerSource::ProductionHttp, CrawlerObservationKind::EndpointCandidate, "after-2"),
+                review: None });
+            next.next_sequence = 3;
+            assert_eq!(persist_snapshot_with_fault(&path, &next, PersistFault::AfterRename),
+                Err(CrawlerQueueError::CommittedButDurabilityUnconfirmed));
+        }
+        {
+            let queue = DurableCrawlerQueue::open(&path).unwrap();
+            assert_eq!(queue.records().len(), 2);
+            assert_eq!(queue.records()[1].observation.observation_id, "after-2");
+        }
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
     }
 
     #[test]
