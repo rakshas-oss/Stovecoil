@@ -344,6 +344,28 @@ mod tests {
         assert_eq!(correlate_asset(&cve, &asset("1.2.4")).status, AssetMatchStatus::NotAffected);
     }
     #[test]
+    fn cpe_source_wildcards_match_concrete_inventory_components() {
+        let mut cve = record("cpe:2.3:a:vendor:product:1.*:*:*:*:*:*:*:*", true);
+        cve.affected_cpe[0].resolved_cpe_names = Some(vec!["cpe:2.3:a:vendor:product:1.*:*:*:*:*:*:*:*".into()]);
+        assert_eq!(correlate_asset(&cve, &asset("1.2.3")).status, AssetMatchStatus::Affected);
+        assert_eq!(correlate_asset(&cve, &asset("2.0")).status, AssetMatchStatus::NotAffected);
+    }
+
+    #[test]
+    fn escaped_colons_remain_inside_cpe_components() {
+        let cpe = "cpe:2.3:a:vendor:product\\:edition:1.0:*:*:*:*:*:*:*";
+        let cve = record(cpe, true);
+        let inventory = InventoryAsset { asset_id: "asset-escaped".into(), target_id: "target-escaped".into(), cpe23: cpe.into(), criticality: 50 };
+        assert_eq!(correlate_asset(&cve, &inventory).status, AssetMatchStatus::Affected);
+    }
+
+    #[test]
+    fn malformed_internal_wildcards_are_indeterminate() {
+        let mut cve = record("cpe:2.3:a:vendor:prod*uct:1.0:*:*:*:*:*:*:*", true);
+        cve.affected_cpe[0].resolved_cpe_names = Some(vec!["cpe:2.3:a:vendor:prod*uct:1.0:*:*:*:*:*:*:*".into()]);
+        assert_eq!(correlate_asset(&cve, &asset("1.0")).status, AssetMatchStatus::Indeterminate);
+    }
+    #[test]
     fn non_vulnerable_cpe_does_not_create_a_finding() {
         let cve = record("cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", false);
         assert_eq!(correlate_asset(&cve, &asset("1.2.3")).status, AssetMatchStatus::Indeterminate);
