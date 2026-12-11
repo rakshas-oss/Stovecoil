@@ -9,6 +9,8 @@ pub enum IntelligenceSource {
     Nvd,
     /// CISA Known Exploited Vulnerabilities catalog.
     CisaKev,
+    /// Canadian Centre for Cyber Security alerts and advisories.
+    CyberCentre,
 }
 
 /// A normalized CVE record. Feed content is intelligence, never authorization.
@@ -38,6 +40,9 @@ pub struct CveRecord {
     pub kev_required_action: Option<String>,
     /// CISA remediation due date, if present.
     pub kev_due_date: Option<String>,
+    /// Cyber Centre advisory serials that explicitly mention this CVE.
+    #[serde(default)]
+    pub cyber_centre_advisories: Vec<String>,
     /// Source records contributing to this normalized record.
     pub sources: Vec<IntelligenceSource>,
 }
@@ -99,6 +104,7 @@ pub fn parse_nvd_cve_response(input: &str) -> Result<CveRecord, IntelligenceErro
         in_cisa_kev: false,
         kev_required_action: None,
         kev_due_date: None,
+        cyber_centre_advisories: Vec::new(),
         sources: vec![IntelligenceSource::Nvd],
     })
 }
