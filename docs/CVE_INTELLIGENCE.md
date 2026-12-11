@@ -16,12 +16,12 @@ The matcher is deliberately conservative:
 - NVD's response supplies the concrete CPE dictionary names currently associated with each match criterion, including criteria that express version ranges. Stovecoil does not invent a local semantic-version ordering for those ranges.
 - The response is accepted only when the returned page is complete (at most 500 criteria for this initial implementation), the criterion ID and criteria string agree with the CVE record, and the NVD status is Active.
 - Asset CPEs are parsed with bounded CPE 2.3 formatted-string handling and compared source-to-target against the returned dictionary names. Matching supports ANY/NA and the permitted leading/trailing `*` and `?` pattern semantics; escaped delimiters remain component data. `Affected` requires every component to match.
-- A fully resolved, non-empty dictionary set with no exact asset CPE match produces `NotAffected`.
+- A resolved dictionary match produces `Affected`. If no dictionary entry matches, the original criterion is checked: only a definite component-level disjoint result produces `NotAffected`; wildcard/range or dictionary-gap ambiguity stays `Indeterminate`.
 - Missing IDs, inactive criteria, empty match sets, malformed CPEs, wildcard inventory identifiers and incomplete/paginated responses remain `Indeterminate`.
 
 This delegates range expansion to NVD's maintained match-criteria data rather than applying a generic version comparator. The returned dictionary is a time-specific snapshot; callers should refresh it as NVD updates the criteria. The implementation currently fetches one page only and fails closed when more than 500 criteria are reported.
 
-`NotAffected` means only that the concrete inventory CPE did not occur in the complete NVD dictionary expansion for the supplied criterion snapshot; it is not a universal guarantee that the asset is safe. `Affected` is a correlation signal, not proof of exploitability.
+`NotAffected` means only that the asset's explicit CPE components are definitely disjoint from the supplied NVD criterion; it is not a universal guarantee that the asset is safe. An asset version missing from NVD's dictionary is not treated as unaffected. `Affected` is a correlation signal, not proof of exploitability.
 ## Triage and proposed probes
 
 Candidates are ranked using KEV membership, CVSS score and operator-supplied asset criticality. The score is a triage priority, not a probability or exploitability estimate.
