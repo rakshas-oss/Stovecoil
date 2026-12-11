@@ -44,7 +44,7 @@ This layer does not run exploit payloads, brute-force credentials, modify target
 
 Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, bounded Canadian Cyber Centre Atom/RSS ingestion and exact CVE correlation, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
 
-Not implemented: product/version extraction and matching for CVE-less Cyber Centre advisory text, durable feed synchronization checkpoints/deduplication, exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
+Not implemented: product/version extraction and matching for CVE-less Cyber Centre advisory text, multi-writer coordination and retention/compaction for the local intelligence store, deployment-specific durability validation, exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, EPSS ingestion, durable asset inventory, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production live-assessment scheduling.
 
 
 ## Feed snapshot reconciliation
@@ -73,3 +73,24 @@ The synchronization layer computes freshness and records explicit `Current`, `St
 The probe engine exposes `reconcile_and_commit` for already-fetched feed results. It applies one or more changed NVD, CISA KEV and Cyber Centre snapshots to a cloned candidate state, validates the complete result, then performs one durable store commit. A failed validation or failed commit leaves the previously committed snapshot and all feed checkpoints unchanged. Omitted feeds represent unchanged/304 results and retain their prior records and validators.
 
 NVD refreshes replace NVD-owned fields while preserving CISA KEV flags/actions, Cyber Centre advisory serials and source provenance. A complete KEV catalog is retained, including KEV-only CVE IDs not yet present in NVD. Cyber Centre advisories are reconciled using the existing retain-missing policy and their explicit CVE references are added to normalized records. Freshness advances only for feeds included in the successful transaction. This API consumes completed fetch results; it does not schedule network requests, authorize targets or launch probes. The caller remains responsible for choosing bounded NVD windows and fetching feeds through the existing fixed-endpoint clients.
+
+
+## One-shot synchronization runner
+
+The probe engine exposes run_intelligence_sync_once as a bounded coordinator for the fixed official NVD, CISA KEV and Cyber Centre clients. The host application supplies a UTC run timestamp and bootstrap NVD start bound, then invokes the function on its own schedule. After the first committed NVD window, the stored NVD end cursor selects the next window start. The runner makes at most three attempts per feed and retries only transport errors and HTTP 429/5xx responses, using bounded exponential backoff (500 ms then 1 s; capped at 2 s). Existing NVD per-request pacing remains in force.
+
+Each cycle loads one durable snapshot, polls the three feeds, and reconciles successful changes in one commit. HTTP 304 leaves records and validators unchanged while refreshing evaluation time. Failed feeds retain their last-success timestamp and become Stale; feeds with no successful history remain Unknown. Successful feeds advance their records/checkpoints only in the same durable transaction. The report returns Updated, NotModified or Failed for each source. A host scheduler must choose the cadence and invoke this one-shot operation; no daemon, timer, or automatic probe execution is started inside the library. Intelligence synchronization remains separate from target authorization and assessment execution.
+
+
+## Operator CLI
+
+The CLI exposes `sync-once` for one feed cycle and `sync` for repeated cycles. Both use the same bounded one-shot coordinator and the same versioned snapshot file. `--store` selects the snapshot path; `--bootstrap-start` supplies the initial NVD UTC window start (a new store requires an explicit value; an existing store resumes from its saved cursor). Once a successful NVD window is committed, subsequent cycles resume from its durable end cursor. Repeat mode accepts `--interval-seconds` (minimum 60 seconds; default one hour) and waits that delay after each completed cycle. Ctrl-C prevents another cycle from starting after the current cycle completes.
+
+Example:
+
+```sh
+cargo run -p stovecoil-cli -- sync-once --store ./state/intelligence.json --bootstrap-start 2026-12-04T00:00:00Z
+cargo run -p stovecoil-cli -- sync --store ./state/intelligence.json --interval-seconds 3600
+```
+
+The CLI reports each feed's Updated/NotModified/Failed outcome, explicit freshness state, last successful synchronization time, and committed record count. It contacts only the fixed official NVD, CISA KEV and Cyber Centre endpoints. It does not run in the background unless the operator explicitly starts repeat mode, and it never authorizes or launches an assessment. The local file store is single-writer: run only one synchronizer against a given path until application-level writer coordination is implemented.
