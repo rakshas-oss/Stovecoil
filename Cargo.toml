@@ -12,6 +12,10 @@ edition = "2024"
 license = "UNLICENSED"
 rust-version = "1.85"
 
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+url = { version = "2", features = ["serde"] }
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
