@@ -1,0 +1,18 @@
+# Intelligence snapshot recovery
+
+The intelligence store is a single-host, single-writer snapshot store. It is not a journal or distributed database. Each commit validates and serializes one complete snapshot under the 64 MiB ceiling, writes a uniquely named sibling temporary file, syncs that file, atomically renames it to the committed path, and syncs the parent directory on Unix.
+
+## Recovery contract
+
+- A missing committed snapshot opens as an empty snapshot.
+- A committed file that is malformed, truncated, unsupported, internally inconsistent, or larger than the configured ceiling is rejected. The loader does not silently replace it with empty state.
+- Temporary sibling files are never considered committed state. A leftover temporary file from an interrupted pre-rename commit is ignored.
+- A failed validation or serialization attempt happens before the committed path is replaced.
+- The exclusive advisory lock prevents a second local process from opening the same store path concurrently. It does not provide distributed or network-filesystem coordination.
+- Successful rename is the commit point. Durability after that point remains subject to the underlying filesystem and platform guarantees.
+
+## Regression coverage
+
+The recovery integration tests verify fail-closed handling of malformed and truncated snapshots, rejection of a file over the 64 MiB limit before deserialization, and ignoring an orphan temporary file while reopening the committed snapshot.
+
+These tests do not simulate power loss or prove filesystem durability. Deployment qualification must still exercise the actual filesystem, mount options, operating system, and backup/restore process used in production. No retention or age-based deletion is performed: feed snapshots can be rolling, and age alone is not a safe basis for deleting vulnerability records or advisory provenance.
