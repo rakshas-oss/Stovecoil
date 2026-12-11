@@ -79,7 +79,7 @@ Every assessment job must be bound to:
 
 The policy engine is authoritative. Runtime capability offers, broker discovery, artifact signatures, scheduler hints and successful module activation do not grant target authorization. Adaptive ranking may reorder permitted tests but cannot change this manifest or widen scope.
 
-The initial live-network path is owned by Stovecoil and is authorized independently of artifact trust. It accepts exact authorities, exact paths, HEAD/GET methods and operator-approved pinned IP addresses. The current request-policy module validates those constraints before transport. It does not yet implement socket I/O, TLS handling, redirect execution, rate scheduling or cancellation; do not claim live probing is operational until those pieces and their tests land. Synthetic fixture execution remains available for deterministic testing.
+The initial live-network path is owned by Stovecoil and is authorized independently of artifact trust. It accepts exact authorities, exact paths, HEAD/GET methods and operator-approved pinned IP addresses. The probe engine now has a single-request asynchronous HTTP transport primitive: it pins DNS resolution to approved addresses, disables proxies and automatic redirects, preserves hostname-based TLS verification, applies a per-request timeout and bounds response reads. It rejects redirects rather than following them. Aggregate request/rate/concurrency admission and explicit job cancellation remain unimplemented; synthetic fixture execution remains available for deterministic testing.
 
 ## 4. Performance and compatibility constraints
 
@@ -103,4 +103,4 @@ Before implementing a live adapter, all of the following must be demonstrated:
 6. A deterministic synthetic end-to-end test proves scope enforcement, resource ceilings, evidence provenance and failure behavior.
 7. The adapter adds no mandatory dependency or hot-path overhead to existing crawler, broker or Wasmtime workloads.
 
-Until these gates pass, Stovecoil remains simulation-only.
+Until these gates pass, Stovecoil's live HTTP transport remains a low-level primitive rather than a production assessment scheduler or isolated execution adapter.
