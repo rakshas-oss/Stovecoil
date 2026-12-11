@@ -27,7 +27,11 @@ async fn main() {
 
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = parse_args()?;
-    if config.command == "help" {
+    if config.command == "demo" {
+        demo();
+        return Ok(());
+    }
+    if matches!(config.command.as_str(), "help" | "--help" | "-h") {
         print_help();
         return Ok(());
     }
@@ -104,7 +108,7 @@ async fn run_cycle(
 fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".to_owned());
-    if !matches!(command.as_str(), "help" | "--help" | "-h" | "sync-once" | "sync") {
+    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync") {
         return Err(input_error(format!("unknown command: {command}")));
     }
 
