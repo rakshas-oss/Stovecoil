@@ -274,8 +274,8 @@ mod tests {
         let _ = fs::remove_file(path.with_file_name(format!("{}.lock", path.file_name().unwrap().to_string_lossy())));
     }
 
-    #[test]
-    fn rejects_duplicate_identifiers_within_batch() {
+    #[tokio::test]
+    async fn rejects_duplicate_identifiers_within_batch() {
         let path = store_path();
         let coordinator = LiveAssessmentCoordinator::create(&path, "assessment-duplicates", authorization()).unwrap();
         let mut api = AssessmentExecutionApi::new(coordinator);
@@ -291,10 +291,9 @@ mod tests {
             pinned_addresses: vec![address],
         };
         let duplicate = AssessmentProbeJob { attempt_id: "attempt-2".into(), ..job.clone() };
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
-        assert!(validate_live_probe(&job.request, api.coordinator.authorization(), now).is_ok());
-        let ids = [job.request.job_id.as_str(), duplicate.request.job_id.as_str()];
-        assert_eq!(ids[0], ids[1]);
+        let result = api.execute_batch(&[job, duplicate], |_| {}).await;
+        assert!(matches!(result, Err(AssessmentExecutionError::InvalidIdentity)));
+        assert!(api.attempts().is_empty());
         drop(api);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(path.with_file_name(format!("{}.lock", path.file_name().unwrap().to_string_lossy())));
