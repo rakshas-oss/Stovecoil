@@ -13,6 +13,9 @@ pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
 mod probe_admission;
 pub use probe_admission::{AssessmentProbeScheduler, ProbeAdmissionConfigError, ProbeAdmissionError};
 
+mod assessment_receipt;
+pub use assessment_receipt::{LiveAssessmentReceipt, ReceiptValidationError};
+
 mod intelligence_sync;
 pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
 

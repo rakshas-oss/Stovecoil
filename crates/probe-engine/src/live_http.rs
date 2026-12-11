@@ -6,6 +6,12 @@ use stovecoil_core::{
     NetworkAuthorization, NetworkPolicyError, ProbeMethod,
 };
 
+fn unix_time_ms() -> Result<u64, LiveTransportError> {
+    let millis = SystemTime::now().duration_since(UNIX_EPOCH)
+        .map_err(|_| LiveTransportError::ClockUnavailable)?.as_millis();
+    u64::try_from(millis).map_err(|_| LiveTransportError::ClockUnavailable)
+}
+
 /// Metadata captured from one completed live HTTP request.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LiveProbeEvidence {
@@ -29,6 +35,10 @@ pub struct LiveProbeEvidence {
     pub body_truncated: bool,
     /// IP addresses explicitly pinned for this connection.
     pub pinned_addresses: Vec<IpAddr>,
+    /// Unix timestamp in milliseconds immediately before the HTTP request is sent.
+    pub started_at_unix_ms: u64,
+    /// Unix timestamp in milliseconds after the bounded response has been consumed.
+    pub completed_at_unix_ms: u64,
 }
 
 /// Errors from policy validation or the bounded HTTP transport.
@@ -95,6 +105,7 @@ pub async fn execute_live_probe(
         ProbeMethod::Head => reqwest::Method::HEAD,
         ProbeMethod::Get => reqwest::Method::GET,
     };
+    let started_at_unix_ms = unix_time_ms()?;
     let mut response = client.request(method, url.clone()).send().await
         .map_err(|error| LiveTransportError::Request(error.to_string()))?;
     let status = response.status();
@@ -133,6 +144,7 @@ pub async fn execute_live_probe(
         }
     }
 
+    let completed_at_unix_ms = unix_time_ms()?;
     Ok(LiveProbeEvidence {
         job_id: request.job_id.clone(),
         audit_id: authorization.audit_id.clone(),
@@ -144,6 +156,8 @@ pub async fn execute_live_probe(
         body_bytes_read,
         body_truncated,
         pinned_addresses: pinned_addresses.to_vec(),
+        started_at_unix_ms,
+        completed_at_unix_ms,
     })
 }
 

@@ -6,7 +6,7 @@ use tokio::{
     task::JoinHandle,
 };
 use probe_engine::{
-    execute_live_probe, AssessmentProbeScheduler, LiveTransportError, ProbeAdmissionError,
+    execute_live_probe, AssessmentProbeScheduler, LiveAssessmentReceipt, LiveTransportError, ProbeAdmissionError,
 };
 use stovecoil_core::{LiveProbeRequest, NetworkAuthorization, ProbeMethod};
 
@@ -97,6 +97,15 @@ async fn live_get_is_pinned_and_response_body_is_bounded() {
     assert_eq!(evidence.content_type.as_deref(), Some("text/plain"));
     assert_eq!(evidence.server.as_deref(), Some("local-fixture"));
     assert_eq!(evidence.pinned_addresses, pinned_loopback());
+    assert!(evidence.started_at_unix_ms <= evidence.completed_at_unix_ms);
+    let receipt = LiveAssessmentReceipt::from_evidence("assessment-local-1", &policy, &evidence).unwrap();
+    receipt.validate_against(&policy).unwrap();
+    let encoded = serde_json::to_vec(&receipt).unwrap();
+    let decoded: LiveAssessmentReceipt = serde_json::from_slice(&encoded).unwrap();
+    decoded.validate_against(&policy).unwrap();
+    let mut tampered = decoded;
+    tampered.audit_id.push_str("-tampered");
+    assert!(tampered.validate_against(&policy).is_err());
     server.await.unwrap();
 }
 
