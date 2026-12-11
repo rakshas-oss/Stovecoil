@@ -16,3 +16,12 @@ The intelligence store is a single-host, single-writer snapshot store. It is not
 The recovery tests verify fail-closed handling of malformed and truncated snapshots, rejection of a file over the 64 MiB limit before deserialization, and ignoring an orphan temporary file. Private unit-test hooks inject failures on both sides of rename: before rename, the previous snapshot remains committed and the temporary file is cleaned up; after rename, the new snapshot is visible and the error explicitly reports uncertain durability. The hooks are not exposed to production callers.
 
 These tests do not simulate power loss or prove filesystem durability. Deployment qualification must still exercise the actual filesystem, mount options, operating system, and backup/restore process used in production. No retention or age-based deletion is performed: feed snapshots can be rolling, and age alone is not a safe basis for deleting vulnerability records or advisory provenance.
+
+
+## Operator backup and restore
+
+`IntelligenceStore::backup_to` writes the currently validated snapshot to a new destination using create-new semantics; it refuses to overwrite an existing path and syncs the backup file before returning success. It does not modify the live store. A process interruption during backup can leave an incomplete destination; restore rejects malformed or truncated backups, and operators should remove an incomplete backup before retrying.
+
+`IntelligenceStore::restore_from` reads a backup under the same 64 MiB bound, validates the complete snapshot and schema, then routes it through the normal write-sync-rename commit path. Invalid backups leave the committed store unchanged. Restore requires the caller to hold the store's exclusive local writer lock, as with all store operations.
+
+These APIs provide deterministic local backup/restore mechanics and regression coverage; they do not replace off-host backup, filesystem-specific durability qualification, backup retention policy, or a tested disaster-recovery procedure. Store backups securely because vulnerability intelligence and provenance may be operationally sensitive.

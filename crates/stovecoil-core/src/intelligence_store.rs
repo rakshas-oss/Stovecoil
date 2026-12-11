@@ -201,6 +201,52 @@ impl IntelligenceStore {
         Ok(snapshot)
     }
 
+    /// Create a validated, bounded backup without overwriting an existing destination.
+    ///
+    /// The backup is written and synced before success is reported. An interrupted write may
+    /// leave an incomplete destination; such a file is rejected by restore and must be removed
+    /// by the operator. The committed store is never modified by this operation.
+    pub fn backup_to(&self, backup_path: impl AsRef<Path>) -> Result<(), IntelligenceStoreError> {
+        let backup_path = backup_path.as_ref();
+        if backup_path == self.path {
+            return Err(IntelligenceStoreError::InvalidPath);
+        }
+        let snapshot = self.load()?;
+        let bytes = serde_json::to_vec(&snapshot).map_err(|_| IntelligenceStoreError::Serialization)?;
+        if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
+            return Err(IntelligenceStoreError::SnapshotTooLarge);
+        }
+        let mut file = OpenOptions::new().write(true).create_new(true).open(backup_path)
+            .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
+        let result = file.write_all(&bytes).and_then(|()| file.sync_all());
+        if let Err(error) = result {
+            drop(file);
+            let _ = fs::remove_file(backup_path);
+            return Err(IntelligenceStoreError::Io(error.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Validate a bounded backup and restore it through the normal atomic commit path.
+    pub fn restore_from(&self, backup_path: impl AsRef<Path>) -> Result<(), IntelligenceStoreError> {
+        let mut file = File::open(backup_path)
+            .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
+        let length = file.metadata().map_err(|error| IntelligenceStoreError::Io(error.to_string()))?.len();
+        if length > MAX_SNAPSHOT_BYTES {
+            return Err(IntelligenceStoreError::SnapshotTooLarge);
+        }
+        let mut bytes = Vec::with_capacity(length as usize);
+        file.take(MAX_SNAPSHOT_BYTES + 1).read_to_end(&mut bytes)
+            .map_err(|error| IntelligenceStoreError::Io(error.to_string()))?;
+        if bytes.len() as u64 > MAX_SNAPSHOT_BYTES {
+            return Err(IntelligenceStoreError::SnapshotTooLarge);
+        }
+        let snapshot: IntelligenceSnapshot = serde_json::from_slice(&bytes)
+            .map_err(|_| IntelligenceStoreError::CorruptSnapshot)?;
+        snapshot.validate()?;
+        self.commit(&snapshot)
+    }
+
     /// Atomically replace the committed snapshot after validating and syncing a bounded temp file.
     pub fn commit(&self, snapshot: &IntelligenceSnapshot) -> Result<(), IntelligenceStoreError> {
         self.commit_with_hooks(snapshot, || Ok(()), || Ok(()))
@@ -382,6 +428,52 @@ mod tests {
 
         drop(store);
         let _ = fs::remove_file(&path);
+        let file_name = path.file_name().unwrap().to_string_lossy();
+        let _ = fs::remove_file(path.with_file_name(format!("{file_name}.lock")));
+    }
+
+    #[test]
+    fn backup_restore_round_trip_preserves_snapshot_and_refuses_overwrite() {
+        let path = path();
+        let backup = path.with_extension("backup.json");
+        let (store, mut snapshot) = IntelligenceStore::open(&path).unwrap();
+        snapshot.upsert_cve(sample()).unwrap();
+        store.commit(&snapshot).unwrap();
+
+        store.backup_to(&backup).unwrap();
+        assert!(matches!(store.backup_to(&backup), Err(IntelligenceStoreError::Io(_))));
+
+        let mut replacement = IntelligenceSnapshot::default();
+        replacement.nvd_checkpoint = Some(NvdSyncCheckpoint {
+            last_modified_end: "2026-12-14T00:00:00Z".into(),
+            committed_at: "2026-12-14T00:01:00Z".into(),
+        });
+        store.commit(&replacement).unwrap();
+        store.restore_from(&backup).unwrap();
+        assert_eq!(store.load().unwrap(), snapshot);
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&backup);
+        let file_name = path.file_name().unwrap().to_string_lossy();
+        let _ = fs::remove_file(path.with_file_name(format!("{file_name}.lock")));
+    }
+
+    #[test]
+    fn invalid_backup_does_not_replace_committed_snapshot() {
+        let path = path();
+        let backup = path.with_extension("bad-backup.json");
+        let (store, mut snapshot) = IntelligenceStore::open(&path).unwrap();
+        snapshot.upsert_cve(sample()).unwrap();
+        store.commit(&snapshot).unwrap();
+        fs::write(&backup, b"{truncated").unwrap();
+
+        assert_eq!(store.restore_from(&backup), Err(IntelligenceStoreError::CorruptSnapshot));
+        assert_eq!(store.load().unwrap(), snapshot);
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(&backup);
         let file_name = path.file_name().unwrap().to_string_lossy();
         let _ = fs::remove_file(path.with_file_name(format!("{file_name}.lock")));
     }
