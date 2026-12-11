@@ -33,7 +33,8 @@
 - [ ] Signed assessment approval manifests and expiry.
 - [ ] Test catalogue schema review and provenance format.
 - [x] Versioned live-probe receipts bound to an authorization SHA-256 fingerprint, with validation of scope, identity, timestamps, response bounds and pinned candidate addresses.
-- [ ] Structured audit event stream and durable receipt storage, including failed/cancelled attempt records.
+- [x] Bounded local assessment lifecycle store with atomic snapshot publication, exclusive writer lock, sequenced audit events, and completed/failed/rejected/cancelled attempt retention.
+- [ ] Tamper-evident signed audit chain, multi-host coordination, and deployment-specific recovery qualification.
 - [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
