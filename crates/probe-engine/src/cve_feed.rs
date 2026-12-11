@@ -2,14 +2,17 @@
 use reqwest::{redirect::Policy, Client};
 use serde_json::Value;
 use stovecoil_core::{
-    apply_cisa_kev_entry, parse_nvd_cve_response, valid_cve_id, CveRecord,
-    IntelligenceError,
+    apply_cisa_kev_entry, apply_nvd_match_criteria_response, parse_nvd_cve_response,
+    valid_cve_id, CveRecord, IntelligenceError,
 };
 
 const NVD_CVE_ENDPOINT: &str = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+const NVD_CPE_MATCH_ENDPOINT: &str = "https://services.nvd.nist.gov/rest/json/cpematch/2.0";
 const CISA_KEV_ENDPOINT: &str = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
 const MAX_NVD_BYTES: usize = 2 * 1024 * 1024;
 const MAX_KEV_BYTES: usize = 24 * 1024 * 1024;
+const MAX_MATCH_CRITERIA_BYTES: usize = 8 * 1024 * 1024;
+const MAX_MATCH_CRITERIA_RESULTS: &str = "500";
 
 /// Bounded read-only client for official vulnerability intelligence sources.
 ///
@@ -17,6 +20,7 @@ const MAX_KEV_BYTES: usize = 24 * 1024 * 1024;
 /// references are treated as untrusted metadata and are never fetched.
 pub struct CveIntelligenceClient {
     client: Client,
+    nvd_last_request: tokio::sync::Mutex<Option<std::time::Instant>>,
 }
 impl CveIntelligenceClient {
     /// Construct a client with a finite timeout and no redirects or proxy inheritance.
@@ -28,7 +32,10 @@ impl CveIntelligenceClient {
             .user_agent("Stovecoil-CVE-Intelligence/0.1")
             .build()
             .map_err(|error| CveFeedError::Transport(error.to_string()))?;
-        Ok(Self { client })
+        Ok(Self {
+            client,
+            nvd_last_request: tokio::sync::Mutex::new(None),
+        })
     }
 
     /// Fetch and normalize one CVE from the official NVD 2.0 API.
@@ -36,6 +43,7 @@ impl CveIntelligenceClient {
         if !valid_cve_id(cve_id) {
             return Err(CveFeedError::InvalidCveId);
         }
+        self.wait_for_nvd_slot().await;
         let response = self.client.get(NVD_CVE_ENDPOINT)
             .query(&[("cveId", cve_id)])
             .send().await.map_err(|error| CveFeedError::Transport(error.to_string()))?;
@@ -47,6 +55,48 @@ impl CveIntelligenceClient {
         parse_nvd_cve_response(text).map_err(CveFeedError::Intelligence)
     }
 
+    /// Resolve a CVE's NVD match criteria to the concrete CPE dictionary names.
+    ///
+    /// This uses one bounded page (maximum 500 criteria). If NVD reports more
+    /// results, the operation fails closed and leaves unresolved criteria untouched.
+    pub async fn resolve_cpe_match_criteria(
+        &self,
+        record: &mut CveRecord,
+    ) -> Result<(), CveFeedError> {
+        if !valid_cve_id(&record.id) {
+            return Err(CveFeedError::InvalidCveId);
+        }
+        self.wait_for_nvd_slot().await;
+        let response = self
+            .client
+            .get(NVD_CPE_MATCH_ENDPOINT)
+            .query(&[
+                ("cveIds", record.id.as_str()),
+                ("resultsPerPage", MAX_MATCH_CRITERIA_RESULTS),
+                ("startIndex", "0"),
+            ])
+            .send()
+            .await
+            .map_err(|error| CveFeedError::Transport(error.to_string()))?;
+        if !response.status().is_success() {
+            return Err(CveFeedError::HttpStatus(response.status().as_u16()));
+        }
+        let body = bounded_body(response, MAX_MATCH_CRITERIA_BYTES).await?;
+        let text = std::str::from_utf8(&body).map_err(|_| CveFeedError::InvalidUtf8)?;
+        apply_nvd_match_criteria_response(record, text).map_err(CveFeedError::Intelligence)
+    }
+    /// Pace NVD requests at no more than one every six seconds per client.
+    async fn wait_for_nvd_slot(&self) {
+        let mut last = self.nvd_last_request.lock().await;
+        if let Some(previous) = *last {
+            let interval = std::time::Duration::from_secs(6);
+            let elapsed = previous.elapsed();
+            if elapsed < interval {
+                tokio::time::sleep(interval - elapsed).await;
+            }
+        }
+        *last = Some(std::time::Instant::now());
+    }
     /// Fetch the CISA KEV catalog once for reuse across many CVE records.
     pub async fn fetch_cisa_kev_catalog(&self) -> Result<CisaKevCatalog, CveFeedError> {
         let response = self.client.get(CISA_KEV_ENDPOINT)
