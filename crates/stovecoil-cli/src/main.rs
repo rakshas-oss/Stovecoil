@@ -1,11 +1,13 @@
 use probe_engine::{
-    run_intelligence_sync_once, CveIntelligenceClient, CyberCentreFeedClient, FeedRunOutcome,
+    run_intelligence_sync_once, AssetReview, AssetReviewDecision, CrawlerQueueError,
+    CveIntelligenceClient, CyberCentreFeedClient, DurableCrawlerQueue, FeedRunOutcome,
 };
 use std::{error::Error, path::PathBuf, time::Duration};
 use stovecoil_core::{IntelligenceFeed, IntelligenceStore};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const DEFAULT_STORE: &str = "stovecoil-intelligence.json";
+const DEFAULT_QUEUE: &str = "stovecoil-crawler-queue.json";
 const DEFAULT_INTERVAL_SECONDS: u64 = 3_600;
 const MIN_INTERVAL_SECONDS: u64 = 60;
 
@@ -13,8 +15,13 @@ const MIN_INTERVAL_SECONDS: u64 = 60;
 struct Config {
     command: String,
     store: PathBuf,
+    queue: PathBuf,
     bootstrap_start: Option<String>,
     interval: Duration,
+    sequence: Option<u64>,
+    decision: Option<AssetReviewDecision>,
+    reviewer: Option<String>,
+    rationale: Option<String>,
 }
 
 #[tokio::main]
@@ -34,6 +41,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
     if matches!(config.command.as_str(), "help" | "--help" | "-h") {
         print_help();
         return Ok(());
+    }
+    if config.command == "crawler-list" {
+        return list_crawler_queue(&config.queue);
+    }
+    if config.command == "crawler-review" {
+        return review_crawler_observation(&config);
     }
 
     let (store, snapshot) = IntelligenceStore::open(&config.store)?;
@@ -69,6 +82,58 @@ async fn run() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+fn list_crawler_queue(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    let queue = DurableCrawlerQueue::open(path)?;
+    let records = queue.records();
+    println!("Crawler queue: {} retained observation(s)", records.len());
+    for record in records {
+        let review = match record.review {
+            None => "pending".to_owned(),
+            Some(AssetReview::Approved { reviewer, .. }) => format!("approved by {reviewer:?}"),
+            Some(AssetReview::Rejected { reviewer, .. }) => format!("rejected by {reviewer:?}"),
+            Some(AssetReview::Deferred { reviewer, .. }) => format!("deferred by {reviewer:?}"),
+            Some(AssetReview::Pending) => "invalid pending marker".to_owned(),
+        };
+        println!(
+            "#{:06} source={:?} kind={:?} target={:?} instance={:?} observation={:?} review={}",
+            record.sequence,
+            record.observation.source,
+            record.observation.kind,
+            record.observation.target,
+            record.observation.source_instance,
+            record.observation.observation_id,
+            review,
+        );
+        println!("  summary={:?}", record.observation.summary);
+    }
+    let promoted = queue.promoted_assets();
+    println!("Promoted inventory entries: {}", promoted.len());
+    println!("Listing is read-only; no authorization or assessment is created.");
+    Ok(())
+}
+
+fn review_crawler_observation(config: &Config) -> Result<(), Box<dyn Error>> {
+    let sequence = config.sequence.ok_or_else(|| input_error("crawler-review requires --sequence"))?;
+    let decision = config.decision.ok_or_else(|| input_error("crawler-review requires --decision approve|reject|defer"))?;
+    let reviewer = config.reviewer.as_deref().ok_or_else(|| input_error("crawler-review requires --reviewer"))?;
+    let rationale = config.rationale.as_deref().ok_or_else(|| input_error("crawler-review requires --rationale"))?;
+    let reviewed_at = u64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000)
+        .map_err(|_| input_error("system clock is before the Unix epoch"))?;
+
+    let mut queue = DurableCrawlerQueue::open(&config.queue)?;
+    match queue.review(sequence, decision, reviewer, reviewed_at, rationale) {
+        Ok(()) => {
+            println!("Recorded {decision:?} for crawler observation #{sequence}.");
+            println!("This decision changes inventory review state only; it does not grant assessment authorization.");
+            Ok(())
+        }
+        Err(CrawlerQueueError::CommittedButDurabilityUnconfirmed) => Err(
+            "review may already be visible, but directory durability is unconfirmed; reopen and inspect the queue before retrying".into()
+        ),
+        Err(error) => Err(Box::new(error)),
+    }
 }
 
 async fn run_cycle(
@@ -110,28 +175,45 @@ async fn run_cycle(
 fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".to_owned());
-    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync") {
+    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync" | "crawler-list" | "crawler-review") {
         return Err(Box::new(input_error(format!("unknown command: {command}"))));
     }
 
     let mut store = PathBuf::from(DEFAULT_STORE);
+    let mut queue = PathBuf::from(DEFAULT_QUEUE);
     let mut bootstrap_start = None;
     let mut interval_seconds = DEFAULT_INTERVAL_SECONDS;
+    let mut sequence = None;
+    let mut decision = None;
+    let mut reviewer = None;
+    let mut rationale = None;
 
     while let Some(argument) = args.next() {
         match argument.as_str() {
-            "--store" => {
-                store = PathBuf::from(args.next().ok_or_else(|| input_error("--store requires a path"))?);
-            }
-            "--bootstrap-start" => {
-                bootstrap_start = Some(args.next().ok_or_else(|| input_error("--bootstrap-start requires a UTC timestamp"))?);
-            }
+            "--store" => store = PathBuf::from(args.next().ok_or_else(|| input_error("--store requires a path"))?),
+            "--queue" => queue = PathBuf::from(args.next().ok_or_else(|| input_error("--queue requires a path"))?),
+            "--bootstrap-start" => bootstrap_start = Some(args.next().ok_or_else(|| input_error("--bootstrap-start requires a UTC timestamp"))?),
             "--interval-seconds" => {
                 interval_seconds = args.next()
                     .ok_or_else(|| input_error("--interval-seconds requires a positive integer"))?
                     .parse()
                     .map_err(|_| input_error("--interval-seconds must be an integer"))?;
             }
+            "--sequence" => {
+                sequence = Some(args.next().ok_or_else(|| input_error("--sequence requires a positive integer"))?
+                    .parse().map_err(|_| input_error("--sequence must be a positive integer"))?);
+            }
+            "--decision" => {
+                decision = Some(match args.next().as_deref() {
+                    Some("approve") => AssetReviewDecision::Approve,
+                    Some("reject") => AssetReviewDecision::Reject,
+                    Some("defer") => AssetReviewDecision::Defer,
+                    Some(_) => return Err(Box::new(input_error("--decision must be approve, reject, or defer"))),
+                    None => return Err(Box::new(input_error("--decision requires approve, reject, or defer"))),
+                });
+            }
+            "--reviewer" => reviewer = Some(args.next().ok_or_else(|| input_error("--reviewer requires an operator identifier"))?),
+            "--rationale" => rationale = Some(args.next().ok_or_else(|| input_error("--rationale requires text"))?),
             _ => return Err(Box::new(input_error(format!("unknown argument: {argument}")))),
         }
     }
@@ -141,12 +223,20 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
             "repeat interval must be at least {MIN_INTERVAL_SECONDS} seconds"
         ))));
     }
+    if command == "crawler-review" && sequence == Some(0) {
+        return Err(Box::new(input_error("--sequence must be greater than zero")));
+    }
 
     Ok(Config {
         command,
         store,
+        queue,
         bootstrap_start,
         interval: Duration::from_secs(interval_seconds),
+        sequence,
+        decision,
+        reviewer,
+        rationale,
     })
 }
 
@@ -161,14 +251,24 @@ fn print_help() {
     println!("  demo                                      Run deterministic synthetic fixtures");
     println!("  sync-once [options]                      Run one official-feed synchronization");
     println!("  sync [options]                           Repeat synchronization until Ctrl-C");
+    println!("  crawler-list [--queue PATH]              List retained crawler observations and review state");
+    println!("  crawler-review [options]                 Record one operator review decision");
     println!();
-    println!("Options:");
+    println!("Crawler review options:");
+    println!("  --queue PATH                             Queue snapshot (default: {DEFAULT_QUEUE})");
+    println!("  --sequence N                             Queue sequence to review");
+    println!("  --decision approve|reject|defer           One-way review decision");
+    println!("  --reviewer ID                            Operator identity recorded in the review");
+    println!("  --rationale TEXT                         Required review rationale");
+    println!();
+    println!("Intelligence sync options:");
     println!("  --store PATH                             Snapshot path (default: {DEFAULT_STORE})");
     println!("  --bootstrap-start RFC3339-UTC            Required for a new store; existing stores resume their saved cursor");
     println!("  --interval-seconds N                     Delay between cycles for 'sync' (default: {DEFAULT_INTERVAL_SECONDS}; minimum: {MIN_INTERVAL_SECONDS})");
     println!();
-    println!("Only fixed official NVD, CISA KEV and Canadian Cyber Centre endpoints are contacted.");
-    println!("This command retrieves intelligence only; it does not authorize or launch assessments.");
+    println!("Crawler review is local and read/write locked. It never creates authorization or launches an assessment.");
+    println!("Only production HTTP asset/service/endpoint candidates can be approved for inventory promotion.");
+    println!("NUMA and Chaos observations remain provenance-bearing evidence and cannot be promoted.");
 }
 
 fn demo() {
