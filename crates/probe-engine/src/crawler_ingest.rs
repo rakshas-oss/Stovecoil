@@ -301,9 +301,15 @@ mod tests {
         let mut wrong_version = observation(CrawlerSource::NumaAware, CrawlerObservationKind::CollectionHealth, "v2");
         wrong_version.schema_version = 2;
         assert_eq!(intake.ingest_numa_aware(wrong_version), Err(CrawlerIngestError::UnsupportedSchema));
-        let mut too_large = observation(CrawlerSource::Chaos, CrawlerObservationKind::SyntheticScenario, "large");
-        too_large.summary = "x".repeat(MAX_SUMMARY_BYTES + 1);
-        assert_eq!(intake.ingest_chaos(too_large), Err(CrawlerIngestError::InvalidField));
+        let mut invalid_field = observation(CrawlerSource::Chaos, CrawlerObservationKind::SyntheticScenario, "invalid");
+        invalid_field.summary = "x".repeat(MAX_SUMMARY_BYTES + 1);
+        assert_eq!(intake.ingest_chaos(invalid_field), Err(CrawlerIngestError::InvalidField));
+
+        let mut oversized = observation(CrawlerSource::Chaos, CrawlerObservationKind::SyntheticScenario, "oversized");
+        for index in 0..MAX_METADATA_ENTRIES {
+            oversized.metadata.insert(format!("field-{index}"), "x".repeat(MAX_METADATA_VALUE_BYTES));
+        }
+        assert_eq!(intake.ingest_chaos(oversized), Err(CrawlerIngestError::PayloadTooLarge));
         assert!(intake.is_empty());
     }
 }
