@@ -94,7 +94,7 @@ pub fn correlate_asset(record: &CveRecord, asset: &InventoryAsset) -> AssetCveMa
             continue;
         }
         saw_vulnerable_criterion = true;
-        match compare_cpe(&criterion.criteria, &asset.cpe23, criterion) {
+        match compare_cpe(criterion, &asset.cpe23) {
             AssetMatchStatus::Affected => {
                 return AssetCveMatch {
                     cve_id: record.id.clone(),
@@ -170,49 +170,29 @@ fn priority(record: &CveRecord, asset: &InventoryAsset) -> u8 {
     score.min(100) as u8
 }
 
-fn compare_cpe(criteria: &str, installed: &str, bounds: &CpeMatch) -> AssetMatchStatus {
-    let Some(expected) = parse_cpe(criteria) else { return AssetMatchStatus::Indeterminate };
-    let Some(actual) = parse_cpe(installed) else { return AssetMatchStatus::Indeterminate };
-
-    // Vendor and product must be explicit before a negative conclusion is safe.
-    if expected[3] == "*" || expected[4] == "*" {
+fn compare_cpe(criterion: &CpeMatch, installed: &str) -> AssetMatchStatus {
+    let Ok(installed_cpe) = installed.parse::<rune_cve::Cpe>() else { return AssetMatchStatus::Indeterminate; };
+    if !installed.starts_with("cpe:2.3:") || installed_cpe.part().is_none() || installed_cpe.vendor().is_none() || installed_cpe.product().is_none() || installed_cpe.version().is_none() {
         return AssetMatchStatus::Indeterminate;
     }
-    if !expected[3].eq_ignore_ascii_case(actual[3]) || !expected[4].eq_ignore_ascii_case(actual[4]) {
-        return AssetMatchStatus::NotAffected;
+    let Some(names) = &criterion.resolved_cpe_names else { return AssetMatchStatus::Indeterminate; };
+    if names.is_empty() { return AssetMatchStatus::Indeterminate; }
+    for name in names {
+        let Ok(dictionary_cpe) = name.parse::<rune_cve::Cpe>() else { return AssetMatchStatus::Indeterminate; };
+        if installed_cpe == dictionary_cpe { return AssetMatchStatus::Affected; }
     }
-
-    // Escaped CPE bindings and non-version component wildcards are not guessed.
-    for index in 2..13 {
-        if index == 5 {
-            continue;
-        }
-        if expected[index] != "*" && !expected[index].eq_ignore_ascii_case(actual[index]) {
-            return AssetMatchStatus::NotAffected;
-        }
-    }
-
-    if bounds.version_start_including.is_some()
-        || bounds.version_start_excluding.is_some()
-        || bounds.version_end_including.is_some()
-        || bounds.version_end_excluding.is_some()
-        || expected[5] == "*"
-    {
-        return AssetMatchStatus::Indeterminate;
-    }
-    if expected[5] == actual[5] {
-        AssetMatchStatus::Affected
-    } else {
-        AssetMatchStatus::NotAffected
-    }
+    if has_unescaped_wildcard(installed) { AssetMatchStatus::Indeterminate } else { AssetMatchStatus::NotAffected }
 }
 
-fn parse_cpe(value: &str) -> Option<Vec<&str>> {
-    if value.contains('\\') {
-        return None;
+/// Detect wildcard syntax without treating escaped literal characters as patterns.
+fn has_unescaped_wildcard(cpe: &str) -> bool {
+    let mut escaped = false;
+    for ch in cpe.chars() {
+        if escaped { escaped = false; }
+        else if ch == '\\' { escaped = true; }
+        else if ch == '*' || ch == '?' { return true; }
     }
-    let fields: Vec<_> = value.split(':').collect();
-    (fields.len() == 13 && fields[0] == "cpe" && fields[1] == "2.3").then_some(fields)
+    escaped
 }
 
 #[cfg(test)]
@@ -231,6 +211,8 @@ mod tests {
             last_modified: None,
             affected_cpe: vec![CpeMatch {
                 criteria: criteria.into(),
+                match_criteria_id: Some("11111111-1111-4111-8111-111111111111".into()),
+                resolved_cpe_names: Some(vec![criteria.to_owned()]),
                 vulnerable,
                 version_start_including: None,
                 version_start_excluding: None,
