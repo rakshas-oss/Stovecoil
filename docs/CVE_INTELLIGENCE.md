@@ -84,7 +84,7 @@ Each cycle loads one durable snapshot, polls the three feeds, and reconciles suc
 
 ## Operator CLI
 
-The CLI exposes `sync-once` for one feed cycle and `sync` for repeated cycles. Both use the same bounded one-shot coordinator and the same versioned snapshot file. `--store` selects the snapshot path; `--bootstrap-start` supplies the initial NVD UTC window start (the default is seven days before the first run). Once a successful NVD window is committed, subsequent cycles resume from its durable end cursor. Repeat mode accepts `--interval-seconds` (minimum 60 seconds; default one hour) and waits that delay after each completed cycle. Ctrl-C prevents another cycle from starting after the current cycle completes.
+The CLI exposes `sync-once` for one feed cycle and `sync` for repeated cycles. Both use the same bounded one-shot coordinator and the same versioned snapshot file. `--store` selects the snapshot path; `--bootstrap-start` supplies the initial NVD UTC window start (a new store requires an explicit value; an existing store resumes from its saved cursor). Once a successful NVD window is committed, subsequent cycles resume from its durable end cursor. Repeat mode accepts `--interval-seconds` (minimum 60 seconds; default one hour) and waits that delay after each completed cycle. Ctrl-C prevents another cycle from starting after the current cycle completes.
 
 Example:
 
