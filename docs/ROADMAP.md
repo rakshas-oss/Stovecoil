@@ -42,7 +42,10 @@
 - [x] Stovecoil-side JSON wire contract with stable snake_case enum values and one source-specific conformance fixture per crawler.
 - [x] Emitter compatibility guide documenting identity, retries, field bounds, source semantics, and schema-version policy.
 - [ ] Source-side emitters and integration conformance tests in each crawler repository (separate repository work; YuKKi-OS remains untouched).
-- [ ] Durable bounded crawler observation queue and operator-reviewed asset inventory promotion.
+- [x] Opt-in local durable bounded crawler queue with exclusive writer lock, stable-identity replay, atomic snapshot commits, restart validation, and explicit durability uncertainty.
+- [x] One-way operator review decisions with reviewer/timestamp/rationale; only production HTTP asset/service/endpoint candidates can be promoted into provenance-preserving inventory entries.
+- [x] Local CLI for read-only crawler queue inspection and explicit one-way operator review decisions.
+- [ ] Filesystem fault-injection, power-loss, and deployment-specific queue durability qualification; off-host backup/restore.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
 - [ ] Synthetic protocol corpus and fuzzing harness.
