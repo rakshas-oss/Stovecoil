@@ -36,12 +36,14 @@ async fn run() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    let (store, _) = IntelligenceStore::open(&config.store)?;
+    let (store, snapshot) = IntelligenceStore::open(&config.store)?;
     let nvd = CveIntelligenceClient::new()?;
     let cyber_centre = CyberCentreFeedClient::new()?;
     let bootstrap_start = match config.bootstrap_start {
         Some(value) => value,
-        None => (OffsetDateTime::now_utc() - time::Duration::days(7)).format(&Rfc3339)?,
+        None => snapshot.nvd_checkpoint
+            .map(|checkpoint| checkpoint.last_modified_end)
+            .ok_or_else(|| input_error("a new store requires --bootstrap-start to avoid silently skipping historical NVD records"))?,
     };
 
     if config.command == "sync-once" {
@@ -162,7 +164,7 @@ fn print_help() {
     println!();
     println!("Options:");
     println!("  --store PATH                             Snapshot path (default: {DEFAULT_STORE})");
-    println!("  --bootstrap-start RFC3339-UTC            Initial NVD window start (default: 7 days ago)");
+    println!("  --bootstrap-start RFC3339-UTC            Required for a new store; existing stores resume their saved cursor");
     println!("  --interval-seconds N                     Delay between cycles for 'sync' (default: {DEFAULT_INTERVAL_SECONDS}; minimum: {MIN_INTERVAL_SECONDS})");
     println!();
     println!("Only fixed official NVD, CISA KEV and Canadian Cyber Centre endpoints are contacted.");
