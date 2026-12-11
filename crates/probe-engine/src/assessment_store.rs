@@ -39,6 +39,8 @@ pub enum AssessmentStatus {
 /// Terminal result of one probe attempt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum ProbeAttemptOutcome {
+    /// Attempt was durably admitted for execution but has not reached a terminal outcome.
+    Started,
     /// Probe completed and a validated receipt was retained.
     Completed,
     /// Probe execution failed.
@@ -132,13 +134,15 @@ impl AssessmentSnapshot {
             return Err(AssessmentStoreError::InvalidSnapshot);
         }
         let mut previous = 0;
+        let mut previous_time = 0;
         for event in &self.events {
             if event.sequence != previous + 1
                 || !self.assessments.contains_key(&event.assessment_id)
-                || event.at_unix_ms == 0 {
+                || event.at_unix_ms == 0 || event.at_unix_ms < previous_time {
                 return Err(AssessmentStoreError::InvalidSnapshot);
             }
             previous = event.sequence;
+            previous_time = event.at_unix_ms;
         }
         for (key, record) in &self.assessments {
             if key != &record.assessment_id
@@ -158,7 +162,8 @@ impl AssessmentSnapshot {
                     || attempt.started_at_unix_ms == 0
                     || attempt.completed_at_unix_ms < attempt.started_at_unix_ms
                     || attempt.detail.as_ref().is_some_and(|v| v.len() > MAX_DETAIL_BYTES)
-                    || (attempt.outcome == ProbeAttemptOutcome::Completed) != attempt.receipt.is_some() {
+                    || (attempt.outcome == ProbeAttemptOutcome::Completed) != attempt.receipt.is_some()
+                    || (attempt.outcome == ProbeAttemptOutcome::Started && attempt.completed_at_unix_ms != attempt.started_at_unix_ms) {
                     return Err(AssessmentStoreError::InvalidSnapshot);
                 }
                 if let Some(receipt) = &attempt.receipt {
@@ -271,6 +276,81 @@ impl AssessmentStore {
         self.commit_candidate(candidate)
     }
 
+    /// Persist an in-flight marker before dispatching a probe. A process restart can
+    /// then classify the attempt as interrupted instead of silently losing it.
+    pub fn begin_attempt(
+        &mut self,
+        assessment_id: &str,
+        authorization: &NetworkAuthorization,
+        attempt_id: impl Into<String>,
+        job_id: impl Into<String>,
+        now_unix_ms: u64,
+    ) -> Result<(), AssessmentStoreError> {
+        let attempt_id = attempt_id.into();
+        let job_id = job_id.into();
+        if attempt_id.is_empty() || attempt_id.len() > MAX_ID_BYTES
+            || job_id.is_empty() || job_id.len() > MAX_ID_BYTES || now_unix_ms == 0 {
+            return Err(AssessmentStoreError::InvalidAttempt);
+        }
+        let mut candidate = self.snapshot.clone();
+        let record = candidate.assessments.get_mut(assessment_id).ok_or(AssessmentStoreError::NotFound)?;
+        if record.status != AssessmentStatus::Running { return Err(AssessmentStoreError::NotRunning); }
+        if record.attempts.len() >= MAX_ATTEMPTS_PER_ASSESSMENT { return Err(AssessmentStoreError::CapacityExceeded); }
+        let encoded = serde_json::to_vec(authorization).map_err(|_| AssessmentStoreError::Serialization)?;
+        let digest = Sha256::digest(encoded);
+        let fingerprint: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+        if fingerprint != record.authorization_sha256 { return Err(AssessmentStoreError::AuthorizationMismatch); }
+        if record.attempts.iter().any(|a| a.attempt_id == attempt_id) {
+            return Err(AssessmentStoreError::AlreadyExists);
+        }
+        if now_unix_ms < record.updated_at_unix_ms { return Err(AssessmentStoreError::InvalidTimestamp); }
+        record.updated_at_unix_ms = now_unix_ms;
+        record.attempts.push(ProbeAttemptRecord {
+            attempt_id: attempt_id.clone(),
+            job_id,
+            outcome: ProbeAttemptOutcome::Started,
+            started_at_unix_ms: now_unix_ms,
+            completed_at_unix_ms: now_unix_ms,
+            detail: None,
+            receipt: None,
+        });
+        Self::append_event(&mut candidate, assessment_id.to_owned(), now_unix_ms,
+            AssessmentAuditKind::AttemptRecorded { attempt_id, outcome: ProbeAttemptOutcome::Started })?;
+        self.commit_candidate(candidate)
+    }
+
+    /// Mark attempts left in progress by a crashed process as failed and fail the
+    /// assessment. This is an explicit recovery decision, never a success inference.
+    pub fn recover_interrupted(&mut self, assessment_id: &str, now_unix_ms: u64) -> Result<usize, AssessmentStoreError> {
+        if now_unix_ms == 0 { return Err(AssessmentStoreError::InvalidTimestamp); }
+        let mut candidate = self.snapshot.clone();
+        let record = candidate.assessments.get_mut(assessment_id).ok_or(AssessmentStoreError::NotFound)?;
+        if record.status != AssessmentStatus::Running { return Ok(0); }
+        if now_unix_ms < record.updated_at_unix_ms { return Err(AssessmentStoreError::InvalidTimestamp); }
+        let mut recovered = Vec::new();
+        let recovery_time = record.attempts.iter().filter(|a| a.outcome == ProbeAttemptOutcome::Started)
+            .map(|a| a.started_at_unix_ms).fold(now_unix_ms.max(record.updated_at_unix_ms), u64::max);
+        for attempt in &mut record.attempts {
+            if attempt.outcome == ProbeAttemptOutcome::Started {
+                attempt.outcome = ProbeAttemptOutcome::Failed;
+                attempt.completed_at_unix_ms = recovery_time;
+                attempt.detail = Some("process interrupted before a terminal outcome was persisted".into());
+                recovered.push((attempt.attempt_id.clone(), attempt.completed_at_unix_ms));
+            }
+        }
+        record.updated_at_unix_ms = recovery_time;
+        record.status = AssessmentStatus::Failed;
+        let count = recovered.len();
+        for (attempt_id, at) in recovered {
+            Self::append_event(&mut candidate, assessment_id.to_owned(), at,
+                AssessmentAuditKind::AttemptRecorded { attempt_id, outcome: ProbeAttemptOutcome::Failed })?;
+        }
+        Self::append_event(&mut candidate, assessment_id.to_owned(), recovery_time,
+            AssessmentAuditKind::StatusChanged { from: AssessmentStatus::Running, to: AssessmentStatus::Failed })?;
+        self.commit_candidate(candidate)?;
+        Ok(count)
+    }
+
     /// Retain a terminal attempt. Completed attempts must include a receipt validated against
     /// the same authorization snapshot used to create the assessment.
     pub fn record_attempt(
@@ -279,11 +359,13 @@ impl AssessmentStore {
         authorization: &NetworkAuthorization,
         attempt: ProbeAttemptRecord,
     ) -> Result<(), AssessmentStoreError> {
+        if attempt.outcome == ProbeAttemptOutcome::Started { return Err(AssessmentStoreError::InvalidAttempt); }
         if attempt.attempt_id.is_empty() || attempt.attempt_id.len() > MAX_ID_BYTES
             || attempt.job_id.is_empty() || attempt.job_id.len() > MAX_ID_BYTES
             || attempt.started_at_unix_ms == 0
             || attempt.completed_at_unix_ms < attempt.started_at_unix_ms
             || attempt.detail.as_ref().is_some_and(|v| v.len() > MAX_DETAIL_BYTES)
+            || attempt.outcome == ProbeAttemptOutcome::Started
             || (attempt.outcome == ProbeAttemptOutcome::Completed) != attempt.receipt.is_some() {
             return Err(AssessmentStoreError::InvalidAttempt);
         }
@@ -304,17 +386,23 @@ impl AssessmentStore {
         let digest = Sha256::digest(encoded);
         let fingerprint: String = digest.iter().map(|b| format!("{b:02x}")).collect();
         if fingerprint != record.authorization_sha256 { return Err(AssessmentStoreError::AuthorizationMismatch); }
-        if record.attempts.iter().any(|a| a.attempt_id == attempt.attempt_id) {
+        let existing = record.attempts.iter().position(|a| a.attempt_id == attempt.attempt_id);
+        if existing.is_some_and(|index| record.attempts[index].outcome != ProbeAttemptOutcome::Started) {
             return Err(AssessmentStoreError::AlreadyExists);
-        }
-        if attempt.completed_at_unix_ms < record.updated_at_unix_ms {
-            return Err(AssessmentStoreError::InvalidTimestamp);
         }
         let attempt_id = attempt.attempt_id.clone();
         let outcome = attempt.outcome;
-        let at = attempt.completed_at_unix_ms;
+        let at = attempt.completed_at_unix_ms.max(record.updated_at_unix_ms);
         record.updated_at_unix_ms = at;
-        record.attempts.push(attempt);
+        if let Some(index) = existing {
+            if record.attempts[index].job_id != attempt.job_id
+                || attempt.started_at_unix_ms < record.attempts[index].started_at_unix_ms {
+                return Err(AssessmentStoreError::InvalidAttempt);
+            }
+            record.attempts[index] = attempt;
+        } else {
+            record.attempts.push(attempt);
+        }
         Self::append_event(&mut candidate, assessment_id.to_owned(), at, AssessmentAuditKind::AttemptRecorded { attempt_id, outcome })?;
         self.commit_candidate(candidate)
     }

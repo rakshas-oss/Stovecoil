@@ -34,6 +34,7 @@
 - [ ] Test catalogue schema review and provenance format.
 - [x] Versioned live-probe receipts bound to an authorization SHA-256 fingerprint, with validation of scope, identity, timestamps, response bounds and pinned candidate addresses.
 - [x] Bounded local assessment lifecycle store with atomic snapshot publication, exclusive writer lock, sequenced audit events, and completed/failed/rejected/cancelled attempt retention.
+- [x] Single-process live assessment coordinator joining immutable authorization, aggregate admission, durable attempt journaling, receipts, cancellation and fail-closed restart recovery.
 - [ ] Tamper-evident signed audit chain, multi-host coordination, and deployment-specific recovery qualification.
 - [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
