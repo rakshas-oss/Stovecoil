@@ -13,6 +13,6 @@ The intelligence store is a single-host, single-writer snapshot store. It is not
 
 ## Regression coverage
 
-The recovery integration tests verify fail-closed handling of malformed and truncated snapshots, rejection of a file over the 64 MiB limit before deserialization, and ignoring an orphan temporary file while reopening the committed snapshot.
+The recovery tests verify fail-closed handling of malformed and truncated snapshots, rejection of a file over the 64 MiB limit before deserialization, and ignoring an orphan temporary file. A private unit-test failure hook injects an error after the replacement temp file has been fully written and synced but before rename; the test verifies that the previous committed snapshot remains readable and the failed temp file is cleaned up. The hook is not exposed to production callers.
 
 These tests do not simulate power loss or prove filesystem durability. Deployment qualification must still exercise the actual filesystem, mount options, operating system, and backup/restore process used in production. No retention or age-based deletion is performed: feed snapshots can be rolling, and age alone is not a safe basis for deleting vulnerability records or advisory provenance.
