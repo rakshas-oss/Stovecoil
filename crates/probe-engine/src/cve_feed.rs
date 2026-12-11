@@ -170,6 +170,7 @@ impl CveIntelligenceClient {
 }
 
 /// A reusable snapshot of the CISA Known Exploited Vulnerabilities catalog.
+#[derive(Debug)]
 pub struct CisaKevCatalog {
     entries: std::collections::BTreeMap<String, Value>,
 }
