@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "source": "production_http",
+  "source_instance": "prod-crawler-west-01",
+  "observation_id": "asset-000042",
+  "observed_at_unix_ms": 1800000000000,
+  "kind": "asset_candidate",
+  "target": "asset:inventory-42",
+  "endpoint": "https://service.example.test/api/status",
+  "summary": "HTTP crawler observed a candidate endpoint",
+  "metadata": {
+    "protocol": "https",
+    "collection_run": "run-2026-12-11-01"
+  }
+}

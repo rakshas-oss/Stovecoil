@@ -14,7 +14,7 @@ The vulnerability intelligence layer ingests NVD CVE 2.0, CISA KEV, and the Cana
 
 ## Crawler interoperability
 
-Stovecoil now provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. It is an in-process adapter boundary, not yet a live connector to the crawler repositories or a durable queue. Candidate observations do not authorize probes or dispatch work. See [Crawler interoperability](docs/CRAWLER_INTEGRATION.md).
+Stovecoil now provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. It is an in-process adapter boundary, not yet a live connector to the crawler repositories or a durable queue. The repository includes one JSON conformance fixture per crawler and a stable snake_case wire format; see [Crawler interoperability](docs/CRAWLER_INTEGRATION.md) and the [crawler emitter guide](docs/CRAWLER_EMITTER_GUIDE.md). Candidate observations do not authorize probes or dispatch work.
 
 ## Safety boundary
 

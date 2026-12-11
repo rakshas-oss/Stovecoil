@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "source": "chaos",
+  "source_instance": "chaos-lab-01",
+  "observation_id": "scenario-000007",
+  "observed_at_unix_ms": 1800000000002,
+  "kind": "synthetic_scenario",
+  "target": "fixture:malformed-header",
+  "endpoint": null,
+  "summary": "Reproducible malformed-header scenario result",
+  "metadata": {
+    "scenario_id": "malformed-header",
+    "run_id": "chaos-run-7",
+    "environment": "isolated_fixture"
+  }
+}
