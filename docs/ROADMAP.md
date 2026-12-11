@@ -39,7 +39,9 @@
 - [ ] Tamper-evident signed audit chain, multi-host coordination, and deployment-specific recovery qualification.
 - [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
 - [x] Bounded, versioned in-process intake adapters for production HTTP, NUMA-aware, and Chaos Crawler observations; source-specific validation, provenance, deduplication and capacity rejection.
-- [ ] Live source connectors and schema conformance tests against each crawler repository.
+- [x] Stovecoil-side JSON wire contract with stable snake_case enum values and one source-specific conformance fixture per crawler.
+- [x] Emitter compatibility guide documenting identity, retries, field bounds, source semantics, and schema-version policy.
+- [ ] Source-side emitters and integration conformance tests in each crawler repository (separate repository work; YuKKi-OS remains untouched).
 - [ ] Durable bounded crawler observation queue and operator-reviewed asset inventory promotion.
 - [ ] Overhauled C++ adapter and ABI conformance tests.
 - [ ] YuKKi-OS job envelope and supervised worker adapter.
