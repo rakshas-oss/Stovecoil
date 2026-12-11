@@ -14,6 +14,7 @@
 - [x] Conditional CISA KEV requests using ETag/Last-Modified, with no-op handling for 304 responses.
 - [x] Bounded NVD incremental modification windows with strict UTC bounds, pagination consistency checks and a 5,000-record ceiling (persistence-neutral).
 - [x] Versioned bounded local intelligence snapshots with atomic file commits, checkpoint grouping, corruption checks and explicit feed freshness states.
+- [x] Transactional reconciliation of completed NVD, CISA KEV and Cyber Centre results into one durable snapshot; preserve cross-feed provenance and KEV-only CVEs.
 - [ ] Multi-writer coordination, retention/compaction policy and deployment-specific durability validation.
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
 - [x] Bounded CPE 2.3 source-to-target matching for NVD dictionary expansions (ANY/NA, permitted wildcards, escaping).

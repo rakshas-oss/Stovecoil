@@ -10,6 +10,9 @@ pub use cyber_centre_feed::{CyberCentreClientError, CyberCentreFetchResult, Cybe
 mod live_http;
 pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
 
+mod intelligence_sync;
+pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
+
 use stovecoil_core::{AuthorizationScope, Evidence, PolicyError, TargetId};
 
 /// A deterministic test that can run only against an in-process synthetic fixture.
