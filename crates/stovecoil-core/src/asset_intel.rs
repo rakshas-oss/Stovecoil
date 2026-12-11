@@ -470,7 +470,9 @@ mod tests {
         wildcard.affected_cpe[0].resolved_cpe_names = None;
         assert_eq!(correlate_asset(&wildcard, &asset("1.2.3")).status, AssetMatchStatus::Indeterminate);
         let mut ranged = record("cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*", true);
-        ranged.affected_cpe[0].resolved_cpe_names = None;
+        ranged.affected_cpe[0].resolved_cpe_names = Some(vec![
+            "cpe:2.3:a:vendor:product:2.0:*:*:*:*:*:*:*".into(),
+        ]);
         ranged.affected_cpe[0].version_end_including = Some("2.0".into());
         assert_eq!(correlate_asset(&ranged, &asset("1.2.3")).status, AssetMatchStatus::Indeterminate);
     }
