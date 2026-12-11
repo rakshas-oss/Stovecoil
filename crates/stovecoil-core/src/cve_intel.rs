@@ -254,6 +254,25 @@ mod tests {
     }
 
     #[test]
+    fn resolves_match_criteria_to_official_dictionary_names() {
+        let json = r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345","configurations":[{"nodes":[{"cpeMatch":[{"criteria":"cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*","matchCriteriaId":"11111111-1111-4111-8111-111111111111","vulnerable":true}]}]}]}}]}"#;
+        let mut record = parse_nvd_cve_response(json).unwrap();
+        let resolved = r#"{"totalResults":1,"matchStrings":[{"matchCriteriaId":"11111111-1111-4111-8111-111111111111","criteria":"cpe:2.3:a:vendor:product:*:*:*:*:*:*:*:*","status":"Active","matches":[{"cpeName":"cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*"}]}]}"#;
+        apply_nvd_match_criteria_response(&mut record, resolved).unwrap();
+        assert_eq!(record.affected_cpe[0].resolved_cpe_names.as_ref().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn refuses_partial_match_criteria_pages() {
+        let mut record = parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345"}}]}"#).unwrap();
+        let partial = r#"{"totalResults":501,"matchStrings":[]}"#;
+        assert_eq!(
+            apply_nvd_match_criteria_response(&mut record, partial),
+            Err(IntelligenceError::IncompleteMatchCriteria)
+        );
+    }
+
+    #[test]
     fn rejects_malformed_cve_identifiers() {
         assert!(valid_cve_id("CVE-2026-12345"));
         assert!(!valid_cve_id("CVE-26-123"));
