@@ -16,6 +16,9 @@ pub use cyber_centre_sync::*;
 mod network_policy;
 pub use network_policy::*;
 
+mod intelligence_store;
+pub use intelligence_store::*;
+
 use std::collections::BTreeSet;
 
 /// Stable identifier for an explicitly registered assessment target.
