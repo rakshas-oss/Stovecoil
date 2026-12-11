@@ -45,3 +45,10 @@ This layer does not run exploit payloads, brute-force credentials, modify target
 Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, bounded Canadian Cyber Centre Atom/RSS ingestion and exact CVE correlation, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
 
 Not implemented: product/version extraction and matching for CVE-less Cyber Centre advisory text, feed synchronization checkpoints/deduplication, exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
+
+
+## Feed snapshot reconciliation
+
+The core now exposes a persistence-neutral `CyberCentreSyncIndex`. Callers can reconcile a successfully fetched full feed snapshot against a serializable index and checkpoint. Identity prefers the feed entry ID, then advisory serial, then canonical advisory URL. New, changed and unchanged entries are counted separately; identical duplicates are counted and conflicting duplicate identities reject the entire snapshot without advancing the checkpoint. Entries omitted from a later feed snapshot are retained rather than deleted, because public feeds may be rolling or truncated. The checkpoint carries bounded ETag, Last-Modified and caller-supplied successful-fetch timestamp fields.
+
+This is a deterministic reconciliation primitive, not a background synchronizer or durable database. Conditional HTTP requests, atomic persistence, crash recovery, compaction/retention and NVD/CISA incremental update windows remain future work. The caller must persist the index and checkpoint atomically after a successful reconciliation.

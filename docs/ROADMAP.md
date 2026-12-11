@@ -9,7 +9,8 @@
 - [x] Bounded Canadian Cyber Centre Atom/RSS alert and advisory ingestion.
 - [x] Exact CVE-ID correlation with Cyber Centre advisory serials and provenance.
 - [ ] Validated product/version extraction for Cyber Centre advisories without CVE identifiers.
-- [ ] Feed synchronization checkpoints, update reconciliation and durable deduplication.
+- [x] Deterministic Cyber Centre snapshot reconciliation, stable identity fallback, update detection and serializable checkpoints (persistence-neutral).
+- [ ] Conditional HTTP feed requests, durable checkpoint storage and retention/compaction policy.
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
 - [x] Bounded CPE 2.3 source-to-target matching for NVD dictionary expansions (ANY/NA, permitted wildcards, escaping).
 - [x] KEV/CVSS/asset-criticality triage and approval-required probe proposals.
