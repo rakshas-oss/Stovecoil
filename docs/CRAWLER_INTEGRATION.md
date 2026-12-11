@@ -57,4 +57,17 @@ Adversarial signals and synthetic scenarios remain explicitly marked by source i
 
 The adapter is opt-in and called only when a host chooses to submit an observation. It introduces no required crawler callback, network round trip, broker dependency, WASM runtime dependency, or background worker. The three source-specific methods validate the source and permitted kind before common bounded validation and deduplication.
 
-The repository now includes a wire-format guide and one JSON conformance fixture per source. Tests deserialize each fixture and submit it through its matching source-specific intake method; enum values use stable snake_case names. See [Crawler emitter guide](CRAWLER_EMITTER_GUIDE.md). These fixtures define the contract for source-side emitters, which remain separate work in the respective crawler repositories. A separately bounded durable queue and operator-reviewed inventory promotion remain future phases. The current Stovecoil-only work does not modify YuKKi-OS or Overhauled.
+The repository includes a wire-format guide and one JSON conformance fixture per source. The durable queue is an opt-in Stovecoil-side component; crawler hot paths remain independent. No live connector or remote ingestion endpoint is introduced. The current Stovecoil-only work does not modify YuKKi-OS or Overhauled.
+
+
+## Durable queue and review lifecycle
+
+DurableCrawlerQueue is an opt-in, local, single-host queue backed by a versioned JSON snapshot. Open it with an operator-selected state path. An exclusive OS advisory lock prevents concurrent writers to the same queue path. The queue retains at most 10,000 observations and rejects new unique records at capacity; it never silently evicts older records. Each observation remains bounded by the existing 16 KiB wire limit, and the complete snapshot is capped at 64 MiB.
+
+Each mutation writes a unique sibling temporary file, syncs its contents, atomically renames it over the snapshot, and syncs the parent directory on Unix. A failure before rename leaves the prior snapshot authoritative. If rename succeeds but directory sync fails, the API reports CommittedButDurabilityUnconfirmed; the caller must reload before retrying because the new snapshot may already be visible. The snapshot is validated on open; malformed, unsupported, duplicate-identity, or inconsistent sequence state fails closed.
+
+Stable identity remains (source, source_instance, observation_id). Replayed submissions return the original queue sequence. Review decisions are one-way: pending records may be approved, rejected, or deferred once. Reviewer identity, timestamp, and rationale are required and persisted with the source observation.
+
+Only production_http asset, service, and endpoint candidates are eligible for inventory promotion. NUMA placement/collection telemetry and Chaos Crawler adversarial or synthetic observations remain reviewable evidence but cannot be promoted through this path. Approval creates a provenance-preserving inventory entry only. It does not create NetworkAuthorization, resolve DNS, pin addresses, create a live probe request, or dispatch assessment work. Live assessment still requires the independent authorization-first workflow described in Live network probing authorization.
+
+This queue is not a distributed broker, off-host backup, tamper-proof audit log, or remote ingestion service. Filesystem durability and backup behavior require deployment-specific qualification.
