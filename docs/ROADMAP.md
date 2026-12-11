@@ -20,6 +20,7 @@
 - [x] Exclusive OS advisory writer lock per local snapshot path; fail closed on concurrent open and release automatically on process exit.
 - [x] Recovery regression tests for malformed/truncated snapshots, size-ceiling rejection and orphan temporary-file handling.
 - [x] Bounded local snapshot backup and validated atomic restore APIs with regression tests.
+- [x] Deterministic queue crash-boundary tests for pre-rename orphan recovery and post-rename durability uncertainty.
 - [ ] Deployment-specific durability qualification and off-host backup/restore validation on supported local filesystems.
 - [ ] Retention/compaction policy; do not delete records based on age alone.
 - [x] Preserve NVD CPE vulnerability flags and version-bound metadata.
