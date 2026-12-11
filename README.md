@@ -6,7 +6,9 @@ Stovecoil is a Rust-first assessment platform intended to discover and evaluate 
 
 ## Current implementation status
 
-The repository contains the policy foundation, deterministic synthetic runner, and an initial asynchronous HTTP(S) transport primitive for explicitly authorized HEAD and bounded GET requests. The transport pins DNS resolution to operator-approved addresses, disables proxies and automatic redirects, verifies TLS against the original hostname, and caps response reads. Aggregate admission/rate scheduling and explicit job cancellation are not implemented yet; this is not production-ready live assessment.
+The repository contains the policy foundation, deterministic synthetic runner, and an initial asynchronous HTTP(S) transport primitive for explicitly authorized HEAD and bounded GET requests. The transport pins DNS resolution to operator-approved addresses, disables proxies and automatic redirects, verifies TLS against the original hostname, and caps response reads. Aggregate admission/rate scheduling and coordinated job cancellation remain unfinished; the live assessment path is not production-ready.
+
+The intelligence subsystem now includes bounded incremental NVD retrieval, conditional CISA KEV and Canadian Cyber Centre feed clients, durable versioned snapshots, transactional cross-feed reconciliation, and an operator-invoked synchronization runner. The CLI exposes one-shot and repeat modes; repeat mode has a minimum polling delay and stops starting new cycles on Ctrl-C. Intelligence synchronization does not authorize targets or launch assessments.
 
 The vulnerability intelligence layer ingests NVD CVE 2.0, CISA KEV, and the Canadian Centre for Cyber Security (CSE) alerts/advisories feed. Cyber Centre advisories are parsed with bounded Atom/RSS handling, linked to CVE records only when they explicitly name the CVE, and retained with Canadian advisory serials and source provenance. Entries without CVE identifiers remain available for manual review; product/version matching from free-text advisories is not inferred. NVD CPE match identifiers and version bounds are preserved and can be resolved against concrete CPE dictionary names through the official NVD Match Criteria API. Asset correlation compares inventory CPE 2.3 names against NVD's concrete dictionary expansion using bounded component matching; unresolved, inactive, empty or incomplete criteria remain indeterminate. Exhaustive NISTIR 7696 conformance and fuzzing remain future work. The initial resolver is bounded to one page of at most 500 criteria. KEV, CVSS, Cyber Centre advisory presence and asset criticality prioritize review; they do not establish exploitability or grant authorization. Proposed probes require separate operator approval and a valid live authorization manifest. Advisory references are stored, never fetched automatically.
 
@@ -17,6 +19,8 @@ Stovecoil does not authorize arbitrary internet scanning, credential attacks, pe
 ```sh
 cargo test --workspace
 cargo run -p stovecoil-cli -- demo
+cargo run -p stovecoil-cli -- sync-once --store ./state/intelligence.json --bootstrap-start 2026-12-04T00:00:00Z
+cargo run -p stovecoil-cli -- sync --store ./state/intelligence.json --interval-seconds 3600
 ```
 
 ## Ownership boundaries
@@ -25,7 +29,7 @@ Stovecoil owns assessment policy, target authorization, probe selection and evid
 
 ## Design
 
-See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md) and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
+See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [CVE intelligence synchronization](docs/CVE_INTELLIGENCE.md), and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
 
 ## License
 
