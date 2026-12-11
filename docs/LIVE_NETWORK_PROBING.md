@@ -23,3 +23,9 @@ Record the authorization/audit ID, exact requested URL, resolved and connected I
 ## Integration boundaries
 
 Stovecoil owns authorization and probe selection. YuKKi-OS may later schedule bounded jobs and supervise worker lifecycle. Overhauled may provide native parsing/acceleration where existing APIs fit. Do not route crawler traffic or Chaos Crawler through this assessment path, and do not alter WSM1 or YKSW to carry Stovecoil authorization.
+
+## Transport implementation status
+
+The probe engine now exposes an asynchronous single-request HTTP transport primitive. It accepts only the authorized HEAD/GET request model, validates the supplied pinned IP set, disables environment/system proxies, overrides DNS resolution with the pinned socket addresses, retains the original hostname for HTTP authority and TLS certificate verification, disables automatic redirects, applies the per-request timeout, and drains GET response data only up to the configured byte ceiling. It records response status, selected metadata, byte count, audit ID and the pinned candidate addresses; it does not retain response bodies or claim knowledge of the peer socket address.
+
+This is not yet a complete assessment scheduler. Aggregate request-count, concurrency and requests-per-second budgets are still policy fields and must be enforced by the forthcoming per-assessment admission/rate scheduler. Cancellation currently follows async-future drop semantics; explicit job cancellation, in-flight task coordination and capacity accounting remain to be implemented and tested. Redirects are rejected rather than followed. The live transport must not be presented as production-ready until those controls and local integration tests are complete.
