@@ -364,6 +364,16 @@ mod tests {
     }
 
     #[test]
+    fn matching_advisory_enriches_cve_provenance_only() {
+        let xml = r#"<feed><entry><id>x</id><title>AL26-030 Critical vulnerability CVE-2026-12345</title><link href="https://cyber.gc.ca/en/alerts-advisories/al26-030"/><summary>See CVE-2026-12345.</summary></entry></feed>"#;
+        let advisory = parse_cyber_centre_feed(xml).unwrap().remove(0);
+        let mut record = crate::parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345"}}]}"#).unwrap();
+        assert!(advisory.enrich_cve_record(&mut record));
+        assert!(record.sources.contains(&IntelligenceSource::CyberCentre));
+        assert_eq!(record.cyber_centre_advisories, vec!["AL26-030"]);
+        assert!(!advisory.enrich_cve_record(&mut crate::parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-99999"}}]}"#).unwrap()));
+    }
+    #[test]
     fn rejects_non_cyber_centre_links() {
         let xml = r#"<feed><entry><id>x</id><title>AV26-001 Example</title><link href="https://attacker.example/advisory"/></entry></feed>"#;
         assert_eq!(parse_cyber_centre_feed(xml), Err(CyberCentreFeedError::InvalidAdvisoryUrl));
