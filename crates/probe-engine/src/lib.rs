@@ -5,7 +5,7 @@ mod cve_feed;
 pub use cve_feed::{CisaKevCatalog, CveFeedError, CveIntelligenceClient};
 
 mod cyber_centre_feed;
-pub use cyber_centre_feed::{CyberCentreClientError, CyberCentreFeedClient};
+pub use cyber_centre_feed::{CyberCentreClientError, CyberCentreFetchResult, CyberCentreFeedClient};
 
 mod live_http;
 pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
