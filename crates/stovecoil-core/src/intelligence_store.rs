@@ -203,18 +203,20 @@ impl IntelligenceStore {
 
     /// Atomically replace the committed snapshot after validating and syncing a bounded temp file.
     pub fn commit(&self, snapshot: &IntelligenceSnapshot) -> Result<(), IntelligenceStoreError> {
-        self.commit_with_pre_rename(snapshot, || Ok(()))
+        self.commit_with_hooks(snapshot, || Ok(()), || Ok(()))
     }
 
-    // Keep the failure boundary private: production callers cannot inject commit stages.
-    // The closure is a no-op in production and lets unit tests exercise pre-rename failure.
-    fn commit_with_pre_rename<F>(
+    // Private hooks let tests exercise both sides of the atomic rename boundary.
+    // Production callers always use no-op hooks.
+    fn commit_with_hooks<F, G>(
         &self,
         snapshot: &IntelligenceSnapshot,
         before_rename: F,
+        after_rename: G,
     ) -> Result<(), IntelligenceStoreError>
     where
         F: FnOnce() -> std::io::Result<()>,
+        G: FnOnce() -> std::io::Result<()>,
     {
         snapshot.validate()?;
         let bytes = serde_json::to_vec(snapshot).map_err(|_| IntelligenceStoreError::Serialization)?;
@@ -232,9 +234,13 @@ impl IntelligenceStore {
             drop(file);
             before_rename().map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
             fs::rename(&temp, &self.path).map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
+            after_rename().map_err(|e| {
+                IntelligenceStoreError::CommittedButDurabilityUnconfirmed(e.to_string())
+            })?;
             #[cfg(unix)]
-            File::open(parent).and_then(|directory| directory.sync_all())
-                .map_err(|e| IntelligenceStoreError::Io(e.to_string()))?;
+            File::open(parent).and_then(|directory| directory.sync_all()).map_err(|e| {
+                IntelligenceStoreError::CommittedButDurabilityUnconfirmed(e.to_string())
+            })?;
             Ok(())
         })();
         if result.is_err() { let _ = fs::remove_file(&temp); }
@@ -265,6 +271,9 @@ pub enum IntelligenceStoreError {
     InvalidPath,
     /// Another process or open store currently owns the exclusive writer lock.
     StoreLocked,
+    /// Rename committed the new snapshot, but post-rename durability could not be confirmed.
+    /// Reload before deciding whether a retry is necessary.
+    CommittedButDurabilityUnconfirmed(String),
 }
 
 impl std::fmt::Display for IntelligenceStoreError {
@@ -326,9 +335,9 @@ mod tests {
             committed_at: "2026-12-12T00:01:00Z".into(),
         });
 
-        let result = store.commit_with_pre_rename(&replacement, || {
+        let result = store.commit_with_hooks(&replacement, || {
             Err(std::io::Error::other("injected pre-rename failure"))
-        });
+        }, || Ok(()));
         assert!(matches!(result, Err(IntelligenceStoreError::Io(_))));
         assert_eq!(store.load().unwrap(), original);
 
@@ -345,6 +354,36 @@ mod tests {
         let _ = fs::remove_file(&path);
         let lock_path = path.with_file_name(format!("{file_name}.lock"));
         let _ = fs::remove_file(lock_path);
+    }
+
+    #[test]
+    fn post_rename_failure_reports_commit_with_uncertain_durability() {
+        let path = path();
+        let (store, mut original) = IntelligenceStore::open(&path).unwrap();
+        original.upsert_cve(sample()).unwrap();
+        store.commit(&original).unwrap();
+
+        let mut replacement = original.clone();
+        replacement.cve_records.clear();
+        replacement.nvd_checkpoint = Some(NvdSyncCheckpoint {
+            last_modified_end: "2026-12-13T00:00:00Z".into(),
+            committed_at: "2026-12-13T00:01:00Z".into(),
+        });
+
+        let result = store.commit_with_hooks(&replacement, || Ok(()), || {
+            Err(std::io::Error::other("injected post-rename directory-sync failure"))
+        });
+        assert!(matches!(
+            result,
+            Err(IntelligenceStoreError::CommittedButDurabilityUnconfirmed(_))
+        ));
+        // Rename is the commit point: the replacement is visible despite uncertain durability.
+        assert_eq!(store.load().unwrap(), replacement);
+
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let file_name = path.file_name().unwrap().to_string_lossy();
+        let _ = fs::remove_file(path.with_file_name(format!("{file_name}.lock")));
     }
 
     #[test]

@@ -9,10 +9,10 @@ The intelligence store is a single-host, single-writer snapshot store. It is not
 - Temporary sibling files are never considered committed state. A leftover temporary file from an interrupted pre-rename commit is ignored.
 - A failed validation or serialization attempt happens before the committed path is replaced.
 - The exclusive advisory lock prevents a second local process from opening the same store path concurrently. It does not provide distributed or network-filesystem coordination.
-- Successful rename is the commit point. Durability after that point remains subject to the underlying filesystem and platform guarantees.
+- Successful rename is the commit point. If the subsequent Unix parent-directory sync fails, `commit` returns `CommittedButDurabilityUnconfirmed` rather than a generic I/O error: the replacement may already be visible, so callers should reload before deciding whether to retry. Durability after the commit point remains subject to the underlying filesystem and platform guarantees.
 
 ## Regression coverage
 
-The recovery tests verify fail-closed handling of malformed and truncated snapshots, rejection of a file over the 64 MiB limit before deserialization, and ignoring an orphan temporary file. A private unit-test failure hook injects an error after the replacement temp file has been fully written and synced but before rename; the test verifies that the previous committed snapshot remains readable and the failed temp file is cleaned up. The hook is not exposed to production callers.
+The recovery tests verify fail-closed handling of malformed and truncated snapshots, rejection of a file over the 64 MiB limit before deserialization, and ignoring an orphan temporary file. Private unit-test hooks inject failures on both sides of rename: before rename, the previous snapshot remains committed and the temporary file is cleaned up; after rename, the new snapshot is visible and the error explicitly reports uncertain durability. The hooks are not exposed to production callers.
 
 These tests do not simulate power loss or prove filesystem durability. Deployment qualification must still exercise the actual filesystem, mount options, operating system, and backup/restore process used in production. No retention or age-based deletion is performed: feed snapshots can be rolling, and age alone is not a safe basis for deleting vulnerability records or advisory provenance.
