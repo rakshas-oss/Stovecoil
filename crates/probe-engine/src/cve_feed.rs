@@ -57,6 +57,9 @@ impl CveIntelligenceClient {
     /// This uses one bounded page (maximum 500 criteria). If NVD reports more
     /// results, the operation fails closed and leaves unresolved criteria untouched.
     pub async fn resolve_cpe_match_criteria(&self, record: &mut CveRecord) -> Result<(), CveFeedError> {
+        if !valid_cve_id(&record.id) {
+            return Err(CveFeedError::InvalidCveId);
+        }
         self.wait_for_nvd_slot().await;
         let response = self.client.get(NVD_CPE_MATCH_ENDPOINT)
             .query(&[("cveIds", record.id.as_str()), ("resultsPerPage", MAX_MATCH_CRITERIA_RESULTS), ("startIndex", "0")])
