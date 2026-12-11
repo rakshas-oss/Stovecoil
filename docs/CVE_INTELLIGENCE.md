@@ -12,14 +12,16 @@ The inventory is operator-maintained. Each entry has a stable asset ID, a separa
 
 The matcher is deliberately conservative:
 - It only considers NVD CPE entries explicitly marked `vulnerable: true`.
-- It requires a parseable CPE 2.3 formatted string and exact vendor/product identity.
-- Exact CPE component and version matches can produce `Affected`.
-- A definite vendor/product or exact-version mismatch produces `NotAffected`.
-- Wildcard product identity, wildcard versions, version-bound constraints, escaped CPE bindings and malformed CPE strings remain `Indeterminate`.
-- NVD versionStart/versionEnd constraints are retained in the normalized record, but are not ordered using generic string or semantic-version comparisons. A future comparator must implement the relevant CPE/NVD version semantics before classifying those ranges.
+- It preserves each NVD `matchCriteriaId` and resolves it through the official NVD CPE Match Criteria API.
+- NVD's response supplies the concrete CPE dictionary names currently associated with each match criterion, including criteria that express version ranges. Stovecoil does not invent a local semantic-version ordering for those ranges.
+- The response is accepted only when the returned page is complete (at most 500 criteria for this initial implementation), the criterion ID and criteria string agree with the CVE record, and the NVD status is Active.
+- Asset CPEs are parsed and compared against the returned concrete dictionary CPE names. Exact dictionary-name equality produces `Affected`.
+- A fully resolved, non-empty dictionary set with no exact asset CPE match produces `NotAffected`.
+- Missing IDs, inactive criteria, empty match sets, malformed CPEs, wildcard inventory identifiers and incomplete/paginated responses remain `Indeterminate`.
 
-`NotAffected` means only that the supplied inventory CPE does not match the represented vulnerable criteria under this conservative matcher; it is not a universal guarantee that the asset is safe. `Affected` is a correlation signal, not proof of exploitability.
+This delegates range expansion to NVD's maintained match-criteria data rather than applying a generic version comparator. The returned dictionary is a time-specific snapshot; callers should refresh it as NVD updates the criteria. The implementation currently fetches one page only and fails closed when more than 500 criteria are reported.
 
+`NotAffected` means only that the concrete inventory CPE did not occur in the complete NVD dictionary expansion for the supplied criterion snapshot; it is not a universal guarantee that the asset is safe. `Affected` is a correlation signal, not proof of exploitability.
 ## Triage and proposed probes
 
 Candidates are ranked using KEV membership, CVSS score and operator-supplied asset criticality. The score is a triage priority, not a probability or exploitability estimate.
@@ -34,6 +36,6 @@ This layer does not run exploit payloads, brute-force credentials, modify target
 
 ## Implementation status
 
-Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, source provenance, CPE match metadata preservation, conservative exact-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
+Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
 
-Not implemented: full CPE 2.3 matching semantics, NVD version-range comparison, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
+Not implemented: automatic pagination and caching of NVD match criteria, incremental feed synchronization/checkpointing, EPSS ingestion, durable inventory/intelligence storage, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production scheduler integration.
