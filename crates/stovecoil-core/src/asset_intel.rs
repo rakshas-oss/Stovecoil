@@ -170,29 +170,106 @@ fn priority(record: &CveRecord, asset: &InventoryAsset) -> u8 {
     score.min(100) as u8
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum CpeComponent { Any, NotApplicable, Pattern(Vec<CpeToken>) }
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum CpeToken { Literal(char), Star, One }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ComponentMatch { Match, Disjoint, Indeterminate }
+
 fn compare_cpe(criterion: &CpeMatch, installed: &str) -> AssetMatchStatus {
-    let Ok(installed_cpe) = installed.parse::<rune_cve::Cpe>() else { return AssetMatchStatus::Indeterminate; };
-    if !installed.starts_with("cpe:2.3:") || installed_cpe.part().is_none() || installed_cpe.vendor().is_none() || installed_cpe.product().is_none() || installed_cpe.version().is_none() {
-        return AssetMatchStatus::Indeterminate;
-    }
     let Some(names) = &criterion.resolved_cpe_names else { return AssetMatchStatus::Indeterminate; };
     if names.is_empty() { return AssetMatchStatus::Indeterminate; }
+    let Some(target) = parse_cpe(installed) else { return AssetMatchStatus::Indeterminate; };
+    let mut unresolved = false;
     for name in names {
-        let Ok(dictionary_cpe) = name.parse::<rune_cve::Cpe>() else { return AssetMatchStatus::Indeterminate; };
-        if installed_cpe == dictionary_cpe { return AssetMatchStatus::Affected; }
+        let Some(source) = parse_cpe(name) else { return AssetMatchStatus::Indeterminate; };
+        let mut matched = true;
+        for (source_component, target_component) in source.iter().zip(&target) {
+            match compare_component(source_component, target_component) {
+                ComponentMatch::Match => {},
+                ComponentMatch::Disjoint => { matched = false; break; },
+                ComponentMatch::Indeterminate => { matched = false; unresolved = true; break; },
+            }
+        }
+        if matched { return AssetMatchStatus::Affected; }
     }
-    if has_unescaped_wildcard(installed) { AssetMatchStatus::Indeterminate } else { AssetMatchStatus::NotAffected }
+    if unresolved || has_target_wildcards(&target) { AssetMatchStatus::Indeterminate } else { AssetMatchStatus::NotAffected }
 }
 
-/// Detect wildcard syntax without treating escaped literal characters as patterns.
-fn has_unescaped_wildcard(cpe: &str) -> bool {
+/// Parse a bounded CPE 2.3 formatted string into its eleven components.
+fn parse_cpe(value: &str) -> Option<Vec<CpeComponent>> {
+    if value.len() > 4096 || !value.starts_with("cpe:2.3:") { return None; }
+    let mut fields = vec![String::new()];
     let mut escaped = false;
-    for ch in cpe.chars() {
-        if escaped { escaped = false; }
-        else if ch == '\\' { escaped = true; }
-        else if ch == '*' || ch == '?' { return true; }
+    for ch in value.chars() {
+        if escaped { fields.last_mut()?.push(ch); escaped = false; }
+        else if ch == '\\' { fields.last_mut()?.push(ch); escaped = true; }
+        else if ch == ':' { fields.push(String::new()); }
+        else { fields.last_mut()?.push(ch); }
     }
-    escaped
+    if escaped || fields.len() != 13 || fields[0] != "cpe" || fields[1] != "2.3" { return None; }
+    fields.into_iter().skip(2).map(|field| parse_component(&field)).collect()
+}
+
+fn parse_component(value: &str) -> Option<CpeComponent> {
+    if value.is_empty() { return None; }
+    if value == "*" { return Some(CpeComponent::Any); }
+    if value == "-" { return Some(CpeComponent::NotApplicable); }
+    let mut tokens = Vec::new();
+    let mut chars = value.chars();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\\' => tokens.push(CpeToken::Literal(chars.next()?)),
+            '*' => tokens.push(CpeToken::Star),
+            '?' => tokens.push(CpeToken::One),
+            literal => tokens.push(CpeToken::Literal(literal.to_ascii_lowercase())),
+        }
+    }
+    if tokens.iter().enumerate().any(|(index, token)| matches!(token, CpeToken::Star) && index != 0 && index + 1 != tokens.len()) { return None; }
+    Some(CpeComponent::Pattern(tokens))
+}
+
+fn compare_component(source: &CpeComponent, target: &CpeComponent) -> ComponentMatch {
+    match (source, target) {
+        (CpeComponent::Any, CpeComponent::Pattern(tokens)) if contains_wildcard(tokens) => ComponentMatch::Indeterminate,
+        (CpeComponent::Any, _) => ComponentMatch::Match,
+        (CpeComponent::NotApplicable, CpeComponent::NotApplicable) => ComponentMatch::Match,
+        (CpeComponent::NotApplicable, CpeComponent::Any) => ComponentMatch::Indeterminate,
+        (CpeComponent::NotApplicable, _) => ComponentMatch::Disjoint,
+        (CpeComponent::Pattern(_), CpeComponent::Any) => ComponentMatch::Indeterminate,
+        (CpeComponent::Pattern(_), CpeComponent::NotApplicable) => ComponentMatch::Disjoint,
+        (CpeComponent::Pattern(source_tokens), CpeComponent::Pattern(target_tokens)) => {
+            if contains_wildcard(target_tokens) { return ComponentMatch::Indeterminate; }
+            let target: Vec<char> = target_tokens.iter().filter_map(|token| match token { CpeToken::Literal(ch) => Some(*ch), _ => None }).collect();
+            if glob_matches(source_tokens, &target) { ComponentMatch::Match } else { ComponentMatch::Disjoint }
+        }
+    }
+}
+
+fn contains_wildcard(tokens: &[CpeToken]) -> bool { tokens.iter().any(|token| matches!(token, CpeToken::Star | CpeToken::One)) }
+
+fn has_target_wildcards(target: &[CpeComponent]) -> bool {
+    target.iter().any(|component| matches!(component, CpeComponent::Pattern(tokens) if contains_wildcard(tokens)))
+}
+
+fn glob_matches(pattern: &[CpeToken], target: &[char]) -> bool {
+    let (mut p, mut t) = (0, 0);
+    let mut last_star: Option<(usize, usize)> = None;
+    while t < target.len() {
+        match pattern.get(p) {
+            Some(CpeToken::Literal(ch)) if ch.to_ascii_lowercase() == target[t].to_ascii_lowercase() => { p += 1; t += 1; },
+            Some(CpeToken::One) => { p += 1; t += 1; },
+            Some(CpeToken::Star) => { last_star = Some((p, t)); p += 1; },
+            _ => match last_star {
+                Some((star, consumed)) => { p = star + 1; t = consumed + 1; last_star = Some((star, t)); },
+                None => return false,
+            },
+        }
+    }
+    pattern[p..].iter().all(|token| matches!(token, CpeToken::Star))
 }
 
 #[cfg(test)]
