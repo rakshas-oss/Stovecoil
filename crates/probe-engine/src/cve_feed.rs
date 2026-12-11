@@ -254,6 +254,11 @@ impl CisaKevCatalog {
         }
     }
 
+    /// Iterate canonical CVE identifiers present in this complete catalog snapshot.
+    pub fn cve_ids(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
     /// Number of distinct CVE entries in this catalog snapshot.
     pub fn len(&self) -> usize { self.entries.len() }
 
