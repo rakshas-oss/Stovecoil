@@ -14,7 +14,7 @@ The vulnerability intelligence layer ingests NVD CVE 2.0, CISA KEV, and the Cana
 
 ## Crawler interoperability
 
-Stovecoil now provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. It is an in-process adapter boundary, not yet a live connector to the crawler repositories or a durable queue. The repository includes one JSON conformance fixture per crawler and a stable snake_case wire format; see [Crawler interoperability](docs/CRAWLER_INTEGRATION.md) and the [crawler emitter guide](docs/CRAWLER_EMITTER_GUIDE.md). Candidate observations do not authorize probes or dispatch work.
+Stovecoil provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. The repository includes one JSON conformance fixture per crawler and a stable snake_case wire format. An opt-in local durable queue provides restart recovery, stable-identity replay, and one-way operator review; only production HTTP asset/service/endpoint candidates can be promoted into inventory. The CLI now exposes read-only queue inspection and explicit one-way review decisions. Promotion never grants assessment authorization. See [Crawler interoperability](docs/CRAWLER_INTEGRATION.md) and the [crawler emitter guide](docs/CRAWLER_EMITTER_GUIDE.md).
 
 ## Safety boundary
 
@@ -27,6 +27,8 @@ cargo test --workspace
 cargo run -p stovecoil-cli -- demo
 cargo run -p stovecoil-cli -- sync-once --store ./state/intelligence.json --bootstrap-start 2026-12-04T00:00:00Z
 cargo run -p stovecoil-cli -- sync --store ./state/intelligence.json --interval-seconds 3600
+cargo run -p stovecoil-cli -- crawler-list --queue ./state/crawler.json
+cargo run -p stovecoil-cli -- crawler-review --queue ./state/crawler.json --sequence 12 --decision approve --reviewer operator-1 --rationale "Confirmed against approved inventory record"
 ```
 
 ## Ownership boundaries
