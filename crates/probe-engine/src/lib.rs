@@ -1,0 +1,76 @@
+#![forbid(unsafe_code)]
+//! Simulation-only probe engine. No network transport is implemented.
+
+use stovecoil_core::{AuthorizationScope, Evidence, PolicyError, TargetId};
+
+/// A deterministic test that can run only against an in-process synthetic fixture.
+#[derive(Clone, Debug)]
+pub struct SyntheticTest {
+    /// Stable test identifier.
+    pub id: String,
+    /// Synthetic target identifier.
+    pub target: TargetId,
+    /// Observation returned by the fixture.
+    pub observation: String,
+    /// Confidence from 0 to 100.
+    pub confidence: u8,
+}
+
+/// Execute a finite set of synthetic tests after validating scope and budget.
+pub fn run_simulation(
+    scope: &AuthorizationScope,
+    tests: &[SyntheticTest],
+) -> Result<Vec<Evidence>, PolicyError> {
+    if tests.len() > scope.max_probes {
+        return Err(PolicyError::BudgetExceeded);
+    }
+
+    let mut evidence = Vec::with_capacity(tests.len());
+    for test in tests {
+        if !scope.contains(&test.target) {
+            return Err(PolicyError::OutOfScope);
+        }
+        evidence.push(Evidence {
+            target: test.target.clone(),
+            test_id: test.id.clone(),
+            observation: test.observation.clone(),
+            confidence: test.confidence.min(100),
+        });
+    }
+    Ok(evidence)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_runs_tests_for_registered_synthetic_targets() {
+        let allowed = TargetId::new("fixture:demo").unwrap();
+        let denied = TargetId::new("fixture:other").unwrap();
+        let scope = AuthorizationScope::new([allowed.clone()], 2).unwrap();
+        let test = SyntheticTest {
+            id: "protocol-shape-001".into(),
+            target: allowed,
+            observation: "Synthetic fixture returned an unexpected protocol shape".into(),
+            confidence: 70,
+        };
+        assert_eq!(run_simulation(&scope, &[test]).unwrap().len(), 1);
+
+        let denied_test = SyntheticTest {
+            id: "out-of-scope".into(),
+            target: denied,
+            observation: "must not run".into(),
+            confidence: 1,
+        };
+        assert_eq!(run_simulation(&scope, &[denied_test]).err(), Some(PolicyError::OutOfScope));
+    }
+
+    #[test]
+    fn enforces_finite_probe_budget() {
+        let target = TargetId::new("fixture:demo").unwrap();
+        let scope = AuthorizationScope::new([target.clone()], 1).unwrap();
+        let test = SyntheticTest { id: "t".into(), target, observation: "ok".into(), confidence: 10 };
+        assert_eq!(run_simulation(&scope, &[test.clone(), test]).err(), Some(PolicyError::BudgetExceeded));
+    }
+}
