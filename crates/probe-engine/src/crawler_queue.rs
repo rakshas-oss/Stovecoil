@@ -107,7 +107,7 @@ impl DurableCrawlerQueue {
     /// Open or create a queue snapshot and acquire its exclusive process lock.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, CrawlerQueueError> {
         let path = path.as_ref().to_path_buf();
-        let parent = path.parent().unwrap_or_else(|| Path::new("."));
+        let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(parent).map_err(|_| CrawlerQueueError::Io)?;
         let lock_path = PathBuf::from(format!("{}.lock", path.display()));
         let lock = OpenOptions::new().create(true).read(true).write(true)
@@ -263,7 +263,7 @@ fn validate_snapshot(snapshot: &QueueSnapshot) -> Result<(), CrawlerQueueError> 
 fn persist_snapshot(path: &Path, snapshot: &QueueSnapshot) -> Result<(), CrawlerQueueError> {
     let bytes = serde_json::to_vec(snapshot).map_err(|_| CrawlerQueueError::Io)?;
     if bytes.len() as u64 > MAX_SNAPSHOT_BYTES { return Err(CrawlerQueueError::SnapshotTooLarge); }
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
     let name = path.file_name().and_then(|value| value.to_str()).ok_or(CrawlerQueueError::Io)?;
     let mut temp_path = PathBuf::new();
     let mut temp_file = None;
