@@ -42,7 +42,7 @@ This layer does not run exploit payloads, brute-force credentials, modify target
 
 ## Implementation status
 
-Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, bounded Canadian Cyber Centre Atom/RSS ingestion and exact CVE correlation, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, and approval-required proposal generation.
+Implemented: bounded NVD single-CVE retrieval, NVD normalization, CISA KEV snapshot enrichment, bounded Canadian Cyber Centre Atom/RSS ingestion and exact CVE correlation, source provenance, bounded NVD CPE Match Criteria resolution, exact dictionary-CPE asset correlation, KEV/CVSS/criticality triage, approval-required proposal generation, and a separate bounded EPSS CSV sidecar with freshness-aware inventory review ranking. See [EPSS intelligence](EPSS_INTELLIGENCE.md).
 
 Not implemented: product/version extraction and matching for CVE-less Cyber Centre advisory text, multi-writer coordination and retention/compaction for the local intelligence store, deployment-specific durability validation, exhaustive NISTIR 7696 conformance vectors and fuzzing for the local CPE matcher, automatic pagination and caching of NVD match criteria, EPSS ingestion, durable asset inventory, signed approval manifests, operator approval UI, aggregate live-probe admission/rate/concurrency scheduling, explicit coordinated cancellation/reaping, and production live-assessment scheduling.
 
