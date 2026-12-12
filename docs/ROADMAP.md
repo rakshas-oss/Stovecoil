@@ -29,7 +29,9 @@
 - [x] Resolve NVD CPE match criteria to concrete dictionary CPE names (bounded single-page implementation).
 - [ ] Exhaustive NISTIR 7696 conformance vectors and CPE matcher fuzzing.
 - [ ] Automatic NVD match-criteria pagination, caching and refresh/checkpointing.
-- [ ] Durable asset inventory and intelligence synchronization/checkpoints.
+- [x] Durable local operator-curated asset inventory with exclusive writer lock, bounded atomic snapshots, source-identity deduplication, and retained crawler/reviewer provenance.
+- [x] Explicit inventory import from approved production HTTP observations with operator-supplied CPE 2.3 and criticality; reject NUMA/Chaos sources and conflicting identities.
+- [x] Read-only inventory/CVE triage using conservative CPE matching and stored intelligence records; no network activity or authorization side effects.
 - [ ] EPSS ingestion and freshness-aware intelligence ranking.
 - [ ] Signed assessment approval manifests and expiry.
 - [ ] Test catalogue schema review and provenance format.
