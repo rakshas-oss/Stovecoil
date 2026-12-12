@@ -38,7 +38,7 @@ The read-only report joins existing conservative CPE correlation results to EPSS
 | CVSS base score | 20% |
 | Operator asset criticality | 10% |
 
-The score is an ordering aid, not a probability, exploitability claim, or replacement for the component values. Missing EPSS is printed as missing and contributes no EPSS points; it is never silently converted into evidence of safety. The report flags stale EPSS data using the source publication date and an operator-supplied maximum age (14 days by default).
+The score is an ordering aid, not a probability, exploitability claim, or replacement for the component values. These initial weights are transparent policy defaults, not empirically calibrated coefficients; operators should validate them against their own review outcomes before relying on the ordering. Missing EPSS is printed as missing and contributes no EPSS points; it is never silently converted into evidence of safety. The report flags stale EPSS data using the source publication date and an operator-supplied maximum age (14 days by default).
 
 ## Persistence and limits
 
