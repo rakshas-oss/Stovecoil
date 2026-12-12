@@ -1,0 +1,439 @@
+//! Durable operator-curated asset inventory derived only from approved crawler observations.
+use crate::{CrawlerObservation, CrawlerObservationKind, CrawlerSource, PromotedAsset};
+use fs2::FileExt;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use stovecoil_core::{InventoryAsset, TargetId};
+
+const INVENTORY_SCHEMA_VERSION: u16 = 1;
+const MAX_INVENTORY_BYTES: u64 = 64 * 1024 * 1024;
+const MAX_INVENTORY_ASSETS: usize = 100_000;
+const MAX_ASSET_ID_BYTES: usize = 256;
+const MAX_REVIEWER_BYTES: usize = 128;
+const MAX_RATIONALE_BYTES: usize = 2_048;
+const MAX_CPE_BYTES: usize = 4_096;
+static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+/// Provenance retained for an operator-approved inventory asset.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AssetInventoryProvenance {
+    /// Original crawler observation, including source identity and descriptive metadata.
+    pub observation: CrawlerObservation,
+    /// Durable crawler queue sequence that was reviewed.
+    pub queue_sequence: u64,
+    /// Operator who approved inventory promotion.
+    pub reviewer: String,
+    /// Approval time in Unix milliseconds.
+    pub reviewed_at_unix_ms: u64,
+    /// Operator's approval rationale.
+    pub rationale: String,
+}
+
+/// One durable inventory record. It is not an authorization or permission to probe.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AssetInventoryRecord {
+    /// Normalized software asset fields used by conservative CVE correlation.
+    pub asset: InventoryAsset,
+    /// Source and operator provenance for this inventory record.
+    pub provenance: AssetInventoryProvenance,
+}
+
+/// Result of importing an approved crawler observation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InventoryImportOutcome {
+    /// A new inventory record was durably committed.
+    Imported,
+    /// The same source identity and identical inventory metadata already exist.
+    AlreadyPresent,
+}
+
+/// Durable inventory failures.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AssetInventoryError {
+    /// Another process already holds the exclusive inventory writer lock.
+    AlreadyOpen,
+    /// Inventory snapshot is malformed, unsupported, or inconsistent.
+    CorruptSnapshot,
+    /// Inventory snapshot exceeds the 64 MiB bound.
+    SnapshotTooLarge,
+    /// Inventory has reached its fixed record capacity.
+    CapacityExceeded,
+    /// The supplied asset fields or provenance are invalid.
+    InvalidRecord,
+    /// A source observation identity already exists with different inventory metadata.
+    IdentityConflict,
+    /// An asset ID is already assigned to a different source observation.
+    AssetIdConflict,
+    /// Filesystem operation failed before commit.
+    Io,
+    /// Rename committed but parent-directory durability could not be confirmed.
+    CommittedButDurabilityUnconfirmed,
+}
+
+impl std::fmt::Display for AssetInventoryError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{self:?}")
+    }
+}
+impl std::error::Error for AssetInventoryError {}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct InventorySnapshot {
+    schema_version: u16,
+    records: BTreeMap<String, AssetInventoryRecord>,
+}
+
+impl Default for InventorySnapshot {
+    fn default() -> Self {
+        Self { schema_version: INVENTORY_SCHEMA_VERSION, records: BTreeMap::new() }
+    }
+}
+
+/// Local single-host asset inventory. An exclusive advisory lock is held for its lifetime.
+pub struct AssetInventoryStore {
+    path: PathBuf,
+    _lock: File,
+    snapshot: InventorySnapshot,
+}
+
+impl AssetInventoryStore {
+    /// Open or create a bounded inventory snapshot and acquire its exclusive writer lock.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, AssetInventoryError> {
+        let path = path.as_ref().to_path_buf();
+        let parent = path.parent().filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent).map_err(|_| AssetInventoryError::Io)?;
+        let lock_path = PathBuf::from(format!("{}.lock", path.display()));
+        let lock = OpenOptions::new().create(true).read(true).write(true)
+            .truncate(false).open(lock_path).map_err(|_| AssetInventoryError::Io)?;
+        lock.try_lock_exclusive().map_err(|_| AssetInventoryError::AlreadyOpen)?;
+
+        let store = Self { path, _lock: lock, snapshot: InventorySnapshot::default() };
+        let snapshot = store.load()?;
+        Ok(Self { snapshot, ..store })
+    }
+
+    /// Return inventory records in stable asset-ID order.
+    pub fn records(&self) -> Vec<AssetInventoryRecord> {
+        self.snapshot.records.values().cloned().collect()
+    }
+
+    /// Import an already-approved production HTTP observation.
+    ///
+    /// CPE and criticality are supplied by the operator; they are never inferred from
+    /// crawler free text. The import is idempotent for an identical source identity.
+    pub fn import_approved(
+        &mut self,
+        promoted: &PromotedAsset,
+        asset_id: &str,
+        cpe23: &str,
+        criticality: u8,
+    ) -> Result<InventoryImportOutcome, AssetInventoryError> {
+        validate_promoted(promoted)?;
+        if asset_id.trim().is_empty() || asset_id.len() > MAX_ASSET_ID_BYTES
+            || asset_id.chars().any(char::is_control)
+            || criticality > 100 || !valid_cpe23(cpe23)
+        {
+            return Err(AssetInventoryError::InvalidRecord);
+        }
+        TargetId::new(promoted.observation.target.clone())
+            .map_err(|_| AssetInventoryError::InvalidRecord)?;
+
+        let asset = InventoryAsset {
+            asset_id: asset_id.to_owned(),
+            target_id: promoted.observation.target.clone(),
+            cpe23: cpe23.to_owned(),
+            criticality,
+        };
+        let record = AssetInventoryRecord {
+            asset,
+            provenance: AssetInventoryProvenance {
+                observation: promoted.observation.clone(),
+                queue_sequence: promoted.queue_sequence,
+                reviewer: promoted.reviewer.clone(),
+                reviewed_at_unix_ms: promoted.reviewed_at_unix_ms,
+                rationale: promoted.rationale.clone(),
+            },
+        };
+        let key = identity_key(&record.provenance.observation);
+        if let Some(existing) = self.snapshot.records.get(&key) {
+            return if existing == &record {
+                Ok(InventoryImportOutcome::AlreadyPresent)
+            } else {
+                Err(AssetInventoryError::IdentityConflict)
+            };
+        }
+        if self.snapshot.records.values().any(|existing| existing.asset.asset_id == asset_id) {
+            return Err(AssetInventoryError::AssetIdConflict);
+        }
+        if self.snapshot.records.len() >= MAX_INVENTORY_ASSETS {
+            return Err(AssetInventoryError::CapacityExceeded);
+        }
+
+        let mut next = self.snapshot.clone();
+        next.records.insert(key, record);
+        self.commit(next)?;
+        Ok(InventoryImportOutcome::Imported)
+    }
+
+    fn load(&self) -> Result<InventorySnapshot, AssetInventoryError> {
+        let mut file = match File::open(&self.path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(InventorySnapshot::default());
+            }
+            Err(_) => return Err(AssetInventoryError::Io),
+        };
+        let length = file.metadata().map_err(|_| AssetInventoryError::Io)?.len();
+        if length > MAX_INVENTORY_BYTES { return Err(AssetInventoryError::SnapshotTooLarge); }
+        let mut bytes = Vec::with_capacity(length as usize);
+        file.by_ref().take(MAX_INVENTORY_BYTES + 1).read_to_end(&mut bytes)
+            .map_err(|_| AssetInventoryError::Io)?;
+        if bytes.len() as u64 > MAX_INVENTORY_BYTES {
+            return Err(AssetInventoryError::SnapshotTooLarge);
+        }
+        let snapshot: InventorySnapshot = serde_json::from_slice(&bytes)
+            .map_err(|_| AssetInventoryError::CorruptSnapshot)?;
+        validate_snapshot(&snapshot)?;
+        Ok(snapshot)
+    }
+
+    fn commit(&mut self, next: InventorySnapshot) -> Result<(), AssetInventoryError> {
+        validate_snapshot(&next)?;
+        let bytes = serde_json::to_vec(&next).map_err(|_| AssetInventoryError::Io)?;
+        if bytes.len() as u64 > MAX_INVENTORY_BYTES {
+            return Err(AssetInventoryError::SnapshotTooLarge);
+        }
+        let parent = self.path.parent().filter(|value| !value.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let name = self.path.file_name().and_then(|value| value.to_str())
+            .ok_or(AssetInventoryError::Io)?;
+        let mut staged_path = None;
+        let mut staged_file = None;
+        for _ in 0..32 {
+            let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let candidate = parent.join(format!(".{name}.{}.{}.inventory-tmp", std::process::id(), sequence));
+            match OpenOptions::new().write(true).create_new(true).open(&candidate) {
+                Ok(file) => { staged_path = Some(candidate); staged_file = Some(file); break; }
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(_) => return Err(AssetInventoryError::Io),
+            }
+        }
+        let path = staged_path.ok_or(AssetInventoryError::Io)?;
+        let mut file = staged_file.ok_or(AssetInventoryError::Io)?;
+        if file.write_all(&bytes).and_then(|_| file.sync_all()).is_err() {
+            let _ = fs::remove_file(&path);
+            return Err(AssetInventoryError::Io);
+        }
+        drop(file);
+        if fs::rename(&path, &self.path).is_err() {
+            let _ = fs::remove_file(&path);
+            return Err(AssetInventoryError::Io);
+        }
+        self.snapshot = next;
+        #[cfg(unix)]
+        if File::open(parent).and_then(|directory| directory.sync_all()).is_err() {
+            return Err(AssetInventoryError::CommittedButDurabilityUnconfirmed);
+        }
+        Ok(())
+    }
+}
+
+fn validate_promoted(promoted: &PromotedAsset) -> Result<(), AssetInventoryError> {
+    let observation = &promoted.observation;
+    if observation.source != CrawlerSource::ProductionHttp
+        || !matches!(observation.kind,
+            CrawlerObservationKind::AssetCandidate
+            | CrawlerObservationKind::ServiceCandidate
+            | CrawlerObservationKind::EndpointCandidate)
+        || promoted.queue_sequence == 0
+        || promoted.reviewer.trim().is_empty()
+        || promoted.reviewer.len() > MAX_REVIEWER_BYTES
+        || promoted.reviewed_at_unix_ms == 0
+        || promoted.rationale.trim().is_empty()
+        || promoted.rationale.len() > MAX_RATIONALE_BYTES
+        || observation.source_instance.trim().is_empty()
+        || observation.observation_id.trim().is_empty()
+        || observation.target.trim().is_empty()
+    {
+        return Err(AssetInventoryError::InvalidRecord);
+    }
+    Ok(())
+}
+
+fn valid_cpe23(value: &str) -> bool {
+    if value.len() > MAX_CPE_BYTES || !value.starts_with("cpe:2.3:")
+        || value.chars().any(char::is_whitespace)
+    {
+        return false;
+    }
+    let mut separators = 0usize;
+    let mut escaped = false;
+    for ch in value.chars() {
+        if escaped { escaped = false; }
+        else if ch == '\\' { escaped = true; }
+        else if ch == ':' { separators += 1; }
+        else if ch.is_control() { return false; }
+    }
+    !escaped && separators == 12
+}
+
+fn identity_key(observation: &CrawlerObservation) -> String {
+    format!("production_http:{}:{}{}:{}",
+        observation.source_instance.len(), observation.source_instance,
+        observation.observation_id.len(), observation.observation_id)
+}
+
+fn validate_snapshot(snapshot: &InventorySnapshot) -> Result<(), AssetInventoryError> {
+    if snapshot.schema_version != INVENTORY_SCHEMA_VERSION
+        || snapshot.records.len() > MAX_INVENTORY_ASSETS
+    {
+        return Err(AssetInventoryError::CorruptSnapshot);
+    }
+    for (key, record) in &snapshot.records {
+        validate_record(record)?;
+        if key != &identity_key(&record.provenance.observation) {
+            return Err(AssetInventoryError::CorruptSnapshot);
+        }
+        if snapshot.records.values().any(|other|
+            other.asset.asset_id == record.asset.asset_id
+            && identity_key(&other.provenance.observation) != *key)
+        {
+            return Err(AssetInventoryError::CorruptSnapshot);
+        }
+    }
+    Ok(())
+}
+
+fn validate_record(record: &AssetInventoryRecord) -> Result<(), AssetInventoryError> {
+    validate_promoted(&PromotedAsset {
+        queue_sequence: record.provenance.queue_sequence,
+        observation: record.provenance.observation.clone(),
+        reviewer: record.provenance.reviewer.clone(),
+        reviewed_at_unix_ms: record.provenance.reviewed_at_unix_ms,
+        rationale: record.provenance.rationale.clone(),
+    })?;
+    if record.asset.asset_id.trim().is_empty()
+        || record.asset.asset_id.len() > MAX_ASSET_ID_BYTES
+        || record.asset.asset_id.chars().any(char::is_control)
+        || record.asset.target_id != record.provenance.observation.target
+        || record.asset.criticality > 100
+        || !valid_cpe23(&record.asset.cpe23)
+    {
+        return Err(AssetInventoryError::InvalidRecord);
+    }
+    TargetId::new(record.asset.target_id.clone())
+        .map_err(|_| AssetInventoryError::InvalidRecord)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::CRAWLER_OBSERVATION_SCHEMA_VERSION;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(1);
+
+    fn path(label: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("stovecoil-inventory-{label}-{}-{}.json",
+            std::process::id(), TEST_SEQUENCE.fetch_add(1, Ordering::Relaxed)))
+    }
+
+    fn promoted() -> PromotedAsset {
+        PromotedAsset {
+            queue_sequence: 7,
+            observation: CrawlerObservation {
+                schema_version: CRAWLER_OBSERVATION_SCHEMA_VERSION,
+                source: CrawlerSource::ProductionHttp,
+                source_instance: "http-worker-1".into(),
+                observation_id: "obs-7".into(),
+                observed_at_unix_ms: 1_800_000_000_000,
+                kind: CrawlerObservationKind::AssetCandidate,
+                target: "asset:example".into(),
+                endpoint: None,
+                summary: "approved production asset".into(),
+                metadata: BTreeMap::new(),
+            },
+            reviewer: "operator-1".into(),
+            reviewed_at_unix_ms: 1_800_000_000_100,
+            rationale: "Confirmed against approved inventory source".into(),
+        }
+    }
+
+    #[test]
+    fn imports_only_reviewed_production_assets_and_recovers_provenance() {
+        let path = path("recovery");
+        {
+            let mut store = AssetInventoryStore::open(&path).unwrap();
+            assert_eq!(store.import_approved(&promoted(), "asset-7",
+                "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80),
+                Ok(InventoryImportOutcome::Imported));
+            assert_eq!(store.records().len(), 1);
+            assert_eq!(store.records()[0].provenance.reviewer, "operator-1");
+        }
+        {
+            let store = AssetInventoryStore::open(&path).unwrap();
+            let records = store.records();
+            assert_eq!(records.len(), 1);
+            assert_eq!(records[0].asset.asset_id, "asset-7");
+            assert_eq!(records[0].provenance.observation.source, CrawlerSource::ProductionHttp);
+            assert_eq!(records[0].provenance.queue_sequence, 7);
+        }
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+    #[test]
+    fn duplicate_import_is_idempotent_but_conflicting_metadata_is_rejected() {
+        let path = path("duplicate");
+        let mut store = AssetInventoryStore::open(&path).unwrap();
+        let approved = promoted();
+        let cpe = "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*";
+        assert_eq!(store.import_approved(&approved, "asset-7", cpe, 80),
+            Ok(InventoryImportOutcome::Imported));
+        assert_eq!(store.import_approved(&approved, "asset-7", cpe, 80),
+            Ok(InventoryImportOutcome::AlreadyPresent));
+        assert_eq!(store.import_approved(&approved, "asset-7", cpe, 90),
+            Err(AssetInventoryError::IdentityConflict));
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+    #[test]
+    fn rejects_invalid_cpe_and_duplicate_asset_id() {
+        let path = path("validation");
+        let mut store = AssetInventoryStore::open(&path).unwrap();
+        let approved = promoted();
+        assert_eq!(store.import_approved(&approved, "asset-7", "not-a-cpe", 80),
+            Err(AssetInventoryError::InvalidRecord));
+        assert_eq!(store.import_approved(&approved, "asset-7",
+            "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80),
+            Ok(InventoryImportOutcome::Imported));
+        let mut other = promoted();
+        other.observation.observation_id = "obs-8".into();
+        other.queue_sequence = 8;
+        assert_eq!(store.import_approved(&other, "asset-7",
+            "cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*", 80),
+            Err(AssetInventoryError::AssetIdConflict));
+        drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+    #[test]
+    fn refuses_second_writer() {
+        let path = path("lock");
+        let first = AssetInventoryStore::open(&path).unwrap();
+        assert!(matches!(AssetInventoryStore::open(&path), Err(AssetInventoryError::AlreadyOpen)));
+        drop(first);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+}
