@@ -196,7 +196,7 @@ impl AssetInventoryStore {
     }
 
     fn load(&self) -> Result<InventorySnapshot, AssetInventoryError> {
-        let mut file = match File::open(&self.path) {
+        let file = match File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 return Ok(InventorySnapshot::default());
@@ -469,7 +469,7 @@ mod tests {
         let cpe = "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*";
         assert_eq!(store.import_promoted(&approved, "asset-7", cpe, 80),
             Ok(InventoryImportOutcome::Imported));
-        assert_eq!(store.import_approved(&approved, "asset-7", cpe, 80),
+        assert_eq!(store.import_promoted(&approved, "asset-7", cpe, 80),
             Ok(InventoryImportOutcome::AlreadyPresent));
         assert_eq!(store.import_promoted(&approved, "asset-7", cpe, 90),
             Err(AssetInventoryError::IdentityConflict));
