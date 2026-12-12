@@ -237,10 +237,6 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut asset_id = None;
     let mut cpe23 = None;
     let mut criticality = None;
-    let mut inventory = PathBuf::from(DEFAULT_INVENTORY);
-    let mut asset_id = None;
-    let mut cpe23 = None;
-    let mut criticality = None;
     let mut bootstrap_start = None;
     let mut interval_seconds = DEFAULT_INTERVAL_SECONDS;
     let mut sequence = None;
@@ -252,11 +248,6 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
         match argument.as_str() {
             "--store" => store = PathBuf::from(args.next().ok_or_else(|| input_error("--store requires a path"))?),
             "--queue" => queue = PathBuf::from(args.next().ok_or_else(|| input_error("--queue requires a path"))?),
-            "--inventory" => inventory = PathBuf::from(args.next().ok_or_else(|| input_error("--inventory requires a path"))?),
-            "--asset-id" => asset_id = Some(args.next().ok_or_else(|| input_error("--asset-id requires an identifier"))?),
-            "--cpe23" => cpe23 = Some(args.next().ok_or_else(|| input_error("--cpe23 requires a CPE 2.3 string"))?),
-            "--criticality" => criticality = Some(args.next().ok_or_else(|| input_error("--criticality requires 0..100"))?
-                .parse().map_err(|_| input_error("--criticality must be an integer from 0 to 100"))?),
             "--inventory" => inventory = PathBuf::from(args.next().ok_or_else(|| input_error("--inventory requires a path"))?),
             "--asset-id" => asset_id = Some(args.next().ok_or_else(|| input_error("--asset-id requires an identifier"))?),
             "--cpe23" => cpe23 = Some(args.next().ok_or_else(|| input_error("--cpe23 requires a CPE 2.3 string"))?),
@@ -329,16 +320,6 @@ fn print_help() {
     println!("  crawler-review [options]                 Record one operator review decision");
     println!("  inventory-import [options]               Import one approved production HTTP observation");
     println!("  inventory-list [--inventory PATH]        List durable operator-curated inventory");
-    println!("  inventory-import [options]               Import one approved production HTTP observation");
-    println!("  inventory-list [--inventory PATH]        List durable operator-curated inventory");
-    println!();
-    println!("Inventory options:");
-    println!("  --inventory PATH                         Inventory snapshot (default: {DEFAULT_INVENTORY})");
-    println!("  --queue PATH                             Source queue snapshot (default: {DEFAULT_QUEUE})");
-    println!("  --sequence N                             Approved queue sequence to import");
-    println!("  --asset-id ID                            Stable operator-assigned inventory ID");
-    println!("  --cpe23 CPE                              Operator-verified CPE 2.3 product identity");
-    println!("  --criticality 0..100                     Operator-assigned business criticality");
     println!();
     println!("Inventory options:");
     println!("  --inventory PATH                         Inventory snapshot (default: {DEFAULT_INVENTORY})");
@@ -361,7 +342,6 @@ fn print_help() {
     println!("  --interval-seconds N                     Delay between cycles for 'sync' (default: {DEFAULT_INTERVAL_SECONDS}; minimum: {MIN_INTERVAL_SECONDS})");
     println!();
     println!("Crawler review is local and read/write locked. It never creates authorization or launches an assessment.");
-    println!("Inventory import accepts only an already-approved production HTTP observation; CPE and criticality are operator-supplied.");
     println!("Inventory import accepts only an already-approved production HTTP observation; CPE and criticality are operator-supplied.");
     println!("Only production HTTP asset/service/endpoint candidates can be approved for inventory promotion.");
     println!("NUMA and Chaos observations remain provenance-bearing evidence and cannot be promoted.");
