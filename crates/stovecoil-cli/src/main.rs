@@ -4,7 +4,7 @@ use probe_engine::{
     AssetInventoryStore, InventoryImportOutcome,
 };
 use std::{error::Error, path::PathBuf, time::Duration};
-use stovecoil_core::{IntelligenceFeed, IntelligenceStore};
+use stovecoil_core::{build_assessment_plan, AssetMatchStatus, IntelligenceFeed, IntelligenceStore};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const DEFAULT_STORE: &str = "stovecoil-intelligence.json";
@@ -59,6 +59,9 @@ async fn run() -> Result<(), Box<dyn Error>> {
     }
     if config.command == "inventory-import" {
         return import_asset_inventory(&config);
+    }
+    if config.command == "inventory-triage" {
+        return triage_asset_inventory(&config);
     }
 
     let (store, snapshot) = IntelligenceStore::open(&config.store)?;
@@ -224,10 +227,35 @@ fn import_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+fn triage_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
+    let inventory = AssetInventoryStore::open(&config.inventory)?;
+    let assets: Vec<_> = inventory.records().into_iter().map(|record| record.asset).collect();
+    let (_store, intelligence) = IntelligenceStore::open(&config.store)?;
+    let records: Vec<_> = intelligence.cve_records.values().cloned().collect();
+    let plan = build_assessment_plan("operator-inventory-triage", &records, &assets, &[]);
+    println!(
+        "Inventory triage: {} asset(s), {} CVE record(s), {} correlation(s)",
+        assets.len(), records.len(), plan.matches.len()
+    );
+    for matched in plan.matches {
+        let status = match matched.status {
+            AssetMatchStatus::Affected => "affected",
+            AssetMatchStatus::Indeterminate => "indeterminate",
+            AssetMatchStatus::NotAffected => "not_affected",
+        };
+        println!(
+            "asset={:?} cve={} status={} priority={}",
+            matched.asset_id, matched.cve_id, status, matched.priority
+        );
+    }
+    println!("Priority is a review-ordering score, not exploitability probability. No probes or authorization are created.");
+    Ok(())
+}
+
 fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".to_owned());
-    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync" | "crawler-list" | "crawler-review" | "inventory-list" | "inventory-import") {
+    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync" | "crawler-list" | "crawler-review" | "inventory-list" | "inventory-import" | "inventory-triage") {
         return Err(Box::new(input_error(format!("unknown command: {command}"))));
     }
 
@@ -320,6 +348,7 @@ fn print_help() {
     println!("  crawler-review [options]                 Record one operator review decision");
     println!("  inventory-import [options]               Import one approved production HTTP observation");
     println!("  inventory-list [--inventory PATH]        List durable operator-curated inventory");
+    println!("  inventory-triage [options]               Correlate inventory with stored CVE intelligence");
     println!();
     println!("Inventory options:");
     println!("  --inventory PATH                         Inventory snapshot (default: {DEFAULT_INVENTORY})");
@@ -328,6 +357,7 @@ fn print_help() {
     println!("  --asset-id ID                            Stable operator-assigned inventory ID");
     println!("  --cpe23 CPE                              Operator-verified CPE 2.3 product identity");
     println!("  --criticality 0..100                     Operator-assigned business criticality");
+    println!("  --store PATH                             Intelligence snapshot (default: {DEFAULT_STORE}); used by inventory-triage");
     println!();
     println!("Crawler review options:");
     println!("  --queue PATH                             Queue snapshot (default: {DEFAULT_QUEUE})");
