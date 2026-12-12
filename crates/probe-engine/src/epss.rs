@@ -170,6 +170,7 @@ impl EpssStore {
 fn validate_snapshot(s: &EpssSnapshot) -> Result<(), EpssError> {
     if s.schema_version != SCHEMA_VERSION || s.records.is_empty() || s.records.len() > MAX_RECORDS { return Err(EpssError::CorruptSnapshot); }
     validate_date(&s.source_date)?; validate_timestamp(&s.fetched_at)?;
+    if s.source_date > s.fetched_at[..10] { return Err(EpssError::CorruptSnapshot); }
     for (key, value) in &s.records {
         if !valid_cve(key) || key != &value.cve_id || !value.score.is_finite() || !value.percentile.is_finite()
             || !(0.0..=1.0).contains(&value.score) || !(0.0..=1.0).contains(&value.percentile) { return Err(EpssError::CorruptSnapshot); }
@@ -194,7 +195,7 @@ fn validate_date(s: &str) -> Result<(), EpssError> {
 }
 fn validate_timestamp(s: &str) -> Result<(), EpssError> {
     let bytes = s.as_bytes();
-    if !(20..=40).contains(&bytes.len())
+    if !bytes.is_ascii() || !(20..=40).contains(&bytes.len())
         || bytes.get(10) != Some(&b'T')
         || bytes.last() != Some(&b'Z')
         || bytes.get(4) != Some(&b'-')
@@ -244,7 +245,11 @@ mod tests {
     #[test] fn rejects_bad_scores_duplicate_ids_and_future_dates() {
         assert_eq!(parse_epss_csv("cve,epss,percentile\nCVE-2026-12345,1.1,0.5","2026-12-10","2026-12-11T12:00:00Z").unwrap_err(),EpssError::InvalidScore);
         assert_eq!(parse_epss_csv("cve,epss,percentile\nCVE-2026-12345,0.1,0.5\nCVE-2026-12345,0.2,0.6","2026-12-10","2026-12-11T12:00:00Z").unwrap_err(),EpssError::DuplicateCveId);
-        assert_eq!(parse_epss_csv(CSV,"2026-12-12","2026-12-11T12:00:00Z").unwrap().freshness("2026-12-11",7),Err(EpssError::InvalidDate));
+        let snapshot = parse_epss_csv(CSV,"2026-12-10","2026-12-11T12:00:00Z").unwrap();
+        assert_eq!(snapshot.freshness("2026-12-09",7),Err(EpssError::InvalidDate));
+        assert_eq!(parse_epss_csv(CSV,"2026-12-12","2026-12-11T12:00:00Z").unwrap_err(),EpssError::InvalidDate);
+        assert_eq!(parse_epss_csv(CSV,"2026-12-10","not-a-timestamp-☃").unwrap_err(),EpssError::InvalidTimestamp);
+        assert_eq!(parse_epss_csv(CSV,"2026-12-10","2026-12-11T29:00:00Z").unwrap_err(),EpssError::InvalidTimestamp);
     }
     #[test] fn ranking_keeps_missing_signals_distinct_and_is_bounded() {
         let score=epss_review_order_score(EpssRiskSignals { epss:Some(0.5), epss_percentile:Some(0.9), in_kev:true, cvss:Some(8.0), asset_criticality:80 }).unwrap();
