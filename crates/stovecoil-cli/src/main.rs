@@ -12,7 +12,7 @@ const DEFAULT_QUEUE: &str = "stovecoil-crawler-queue.json";
 const DEFAULT_INVENTORY: &str = "stovecoil-inventory.json";
 const DEFAULT_INTERVAL_SECONDS: u64 = 3_600;
 const MIN_INTERVAL_SECONDS: u64 = 60;
-const MAX_INVENTORY_TRIAGE_PAIRS: usize = 1_000_000;
+const MAX_INVENTORY_TRIAGE_PAIRS: usize = 100_000;
 
 #[derive(Debug)]
 struct Config {
