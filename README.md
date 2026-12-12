@@ -1,8 +1,6 @@
 # Stovecoil
 
-<text>
 **Release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0) · **Status:** published · **CI:** formatting/lint and Ubuntu/Windows workspace tests passed.
-</text>
 
 **Authorization-controlled security assessment platform for adversarial validation, network asset intelligence, provenance-aware discovery, and operator-governed assessment workflows.**
 
