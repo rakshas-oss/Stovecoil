@@ -540,8 +540,8 @@ mod tests {
             "??foo???",
             "??",
             "*",
-            r"foo\\*bar",
-            r"foo\\?bar",
+            r"foo\*bar",
+            r"foo\?bar",
         ];
         for value in valid {
             assert!(
