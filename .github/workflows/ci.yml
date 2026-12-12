@@ -5,16 +5,47 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: stovecoil-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
-  test:
+  quality:
+    name: Format and lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo test --workspace
+        with:
+          components: rustfmt, clippy
+      - name: Enforce formatting
+        run: cargo fmt --all -- --check
+      - name: Enforce high-signal Clippy lints
+        run: cargo clippy --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious
+
+  tests:
+    name: Workspace tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      RUST_BACKTRACE: 1
+      RUST_TEST_THREADS: 8
+    steps:
+      - run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run workspace tests with parallel test execution
+        run: cargo test --workspace --all-targets
