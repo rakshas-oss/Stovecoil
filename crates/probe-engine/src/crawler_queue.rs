@@ -112,7 +112,7 @@ impl DurableCrawlerQueue {
         let parent = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
         fs::create_dir_all(parent).map_err(|_| CrawlerQueueError::Io)?;
         let lock_path = PathBuf::from(format!("{}.lock", path.display()));
-        let lock = OpenOptions::new().create(true).read(true).write(true)
+        let lock = OpenOptions::new().create(true).read(true).write(true).truncate(false)
             .open(lock_path).map_err(|_| CrawlerQueueError::Io)?;
         lock.try_lock_exclusive().map_err(|_| CrawlerQueueError::AlreadyOpen)?;
 
