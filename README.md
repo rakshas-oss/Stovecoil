@@ -17,10 +17,10 @@ The vulnerability intelligence layer ingests NVD CVE 2.0, CISA KEV, and the Cana
 ## Core capabilities
 
 - **Authorization and assessment policy:** keep target selection, permitted methods and paths, resource budgets, and live execution behind explicit operator-approved scope.
-- **Network asset intelligence:** ingest and retain asset observations with stable identities and source provenance.
+- **Network asset intelligence:** retain approved production HTTP discoveries in a durable, operator-curated inventory with source provenance, verified CPE 2.3 identities, and explicit criticality.
 - **Vulnerability intelligence:** reconcile NVD, CISA KEV, and Canadian Cyber Centre advisories to support prioritization and operator review.
 - **Evidence and auditability:** retain bounded assessment evidence, versioned receipts, lifecycle state, and sequenced local audit events.
-- **Operator-governed workflows:** inspect crawler observations, make explicit review decisions, and promote only eligible records into inventory.
+- **Operator-governed workflows:** inspect crawler observations, make explicit review decisions, import only approved production HTTP records into inventory, and run read-only CVE triage.
 - **Controlled integration:** connect independent discovery and execution systems through bounded, versioned adapters without taking ownership of their runtimes or schedulers.
 
 ## Crawler interoperability
