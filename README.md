@@ -1,8 +1,10 @@
 # Stovecoil
 
-**Adaptive security assessment and live network probing for explicitly authorized environments.**
+**Authorization-controlled security assessment platform for adversarial validation, network asset intelligence, provenance-aware discovery, and operator-governed assessment workflows.**
 
-Stovecoil is a Rust-first assessment platform intended to discover and evaluate real services within operator-approved scope. Its primary operational path is bounded live network probing; deterministic synthetic fixtures provide repeatable tests and offline development.
+Stovecoil is a Rust-first platform for managing controlled security assessment from authorized scope through evidence and operator review. It brings together assessment policy, target authorization, network-asset intelligence, crawler-observation intake, vulnerability intelligence, and auditable assessment workflows.
+
+Stovecoil is designed for adversarial operating conditions, but it is not an unrestricted or autonomous scanning system. Discovery and intelligence help operators understand assets and prioritize review; they do not grant permission to probe. Live assessment requires a separate, explicit authorization decision, bounded request scope, pinned target addresses, resource limits, and cancellation.
 
 ## Current implementation status
 
@@ -12,13 +14,24 @@ The intelligence subsystem includes bounded incremental NVD retrieval, condition
 
 The vulnerability intelligence layer ingests NVD CVE 2.0, CISA KEV, and the Canadian Centre for Cyber Security (CSE) alerts/advisories feed. Cyber Centre advisories are parsed with bounded Atom/RSS handling, linked to CVE records only when they explicitly name the CVE, and retained with Canadian advisory serials and source provenance. Entries without CVE identifiers remain available for manual review; product/version matching from free-text advisories is not inferred. NVD CPE match identifiers and version bounds are preserved and can be resolved against concrete CPE dictionary names through the official NVD Match Criteria API. Asset correlation compares inventory CPE 2.3 names against NVD's concrete dictionary expansion using bounded component matching; unresolved, inactive, empty or incomplete criteria remain indeterminate. KEV, CVSS, Cyber Centre advisory presence and asset criticality prioritize review; they do not establish exploitability or grant authorization. Proposed probes require separate operator approval and a valid live authorization manifest. Advisory references are stored, never fetched automatically.
 
+## Core capabilities
+
+- **Authorization and assessment policy:** keep target selection, permitted methods and paths, resource budgets, and live execution behind explicit operator-approved scope.
+- **Network asset intelligence:** ingest and retain asset observations with stable identities and source provenance.
+- **Vulnerability intelligence:** reconcile NVD, CISA KEV, and Canadian Cyber Centre advisories to support prioritization and operator review.
+- **Evidence and auditability:** retain bounded assessment evidence, versioned receipts, lifecycle state, and sequenced local audit events.
+- **Operator-governed workflows:** inspect crawler observations, make explicit review decisions, and promote only eligible records into inventory.
+- **Controlled integration:** connect independent discovery and execution systems through bounded, versioned adapters without taking ownership of their runtimes or schedulers.
+
 ## Crawler interoperability
 
 Stovecoil provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. The repository includes one JSON conformance fixture per crawler and a stable snake_case wire format. An opt-in local durable queue provides restart recovery, stable-identity replay, and one-way operator review; only production HTTP asset/service/endpoint candidates can be promoted into inventory. The CLI now exposes read-only queue inspection and explicit one-way review decisions. Promotion never grants assessment authorization. See [Crawler interoperability](docs/CRAWLER_INTEGRATION.md) and the [crawler emitter guide](docs/CRAWLER_EMITTER_GUIDE.md).
 
+The three crawler roles remain distinct: the production HTTP/WASM crawler collects network assets; YuKKi-OS owns NUMA-aware distributed placement, worker lifecycle, and system-level resource scheduling; Chaos Crawler owns controlled adversarial data generation and scenario execution. Stovecoil consumes observations and preserves their provenance; it does not take over crawler execution or scheduling.
+
 ## Safety boundary
 
-Stovecoil does not authorize arbitrary internet scanning, credential attacks, persistence, stealth, destructive actions, or autonomous retaliation. Live use requires explicit operator authorization, exact target/path/method scope, pinned DNS addresses, finite rate and resource budgets, audit records, and cancellation.
+Stovecoil does not authorize arbitrary internet scanning, credential attacks, persistence, stealth, destructive actions, or autonomous retaliation. Live use requires explicit operator authorization, exact target/path/method scope, pinned DNS addresses, finite rate and resource budgets, audit records, and cancellation. Crawler observations, vulnerability matches, and inventory promotion do not create authorization, resolve targets for probing, or dispatch assessments.
 
 ## Quick start
 
@@ -33,7 +46,7 @@ cargo run -p stovecoil-cli -- crawler-review --queue ./state/crawler.json --sequ
 
 ## Ownership boundaries
 
-Stovecoil owns assessment policy, target authorization, probe selection, crawler-observation intake, and evidence provenance. The production HTTP crawler owns network asset collection; YuKKi-OS owns NUMA-aware distributed placement, worker lifecycle and system-level resource scheduling; Chaos Crawler owns controlled adversarial data generation and scenario execution. Overhauled owns native protocol/runtime primitives and accelerator backends. The adapters do not route crawler hot paths through Stovecoil or alter crawler execution engines.
+Stovecoil owns assessment policy, target authorization, probe selection, crawler-observation intake, vulnerability-intelligence reconciliation, and evidence provenance. The production HTTP crawler owns network asset collection; YuKKi-OS owns NUMA-aware distributed placement, worker lifecycle and system-level resource scheduling; Chaos Crawler owns controlled adversarial data generation and scenario execution. Overhauled owns native protocol/runtime primitives and accelerator backends. The adapters do not route crawler hot paths through Stovecoil or alter crawler execution engines.
 
 ## Live assessment execution
 
