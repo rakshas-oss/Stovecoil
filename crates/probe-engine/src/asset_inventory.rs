@@ -64,6 +64,8 @@ pub enum AssetInventoryError {
     CapacityExceeded,
     /// The supplied asset fields or provenance are invalid.
     InvalidRecord,
+    /// The referenced queue record has not been approved for inventory promotion.
+    NotApproved,
     /// A source observation identity already exists with different inventory metadata.
     IdentityConflict,
     /// An asset ID is already assigned to a different source observation.
@@ -134,9 +136,8 @@ impl AssetInventoryStore {
         cpe23: &str,
         criticality: u8,
     ) -> Result<InventoryImportOutcome, AssetInventoryError> {
-        let promoted = queue.promoted_assets().into_iter()
-            .find(|asset| asset.queue_sequence == queue_sequence)
-            .ok_or(AssetInventoryError::InvalidRecord)?;
+        let promoted = queue.promoted_asset(queue_sequence)
+            .ok_or(AssetInventoryError::NotApproved)?;
         self.import_promoted(&promoted, asset_id, cpe23, criticality)
     }
 
@@ -389,6 +390,40 @@ mod tests {
             reviewed_at_unix_ms: 1_800_000_000_100,
             rationale: "Confirmed against approved inventory source".into(),
         }
+    }
+
+    #[test]
+    fn public_import_requires_a_durable_operator_approval() {
+        let queue_path = path("approval-queue");
+        let inventory_path = path("approval-inventory");
+        let mut queue = DurableCrawlerQueue::open(&queue_path).unwrap();
+        let observation = CrawlerObservation {
+            schema_version: CRAWLER_OBSERVATION_SCHEMA_VERSION,
+            source: CrawlerSource::ProductionHttp,
+            source_instance: "http-worker-approval".into(),
+            observation_id: "obs-pending".into(),
+            observed_at_unix_ms: 1_800_000_000_000,
+            kind: CrawlerObservationKind::AssetCandidate,
+            target: "asset:pending".into(),
+            endpoint: None,
+            summary: "candidate awaiting review".into(),
+            metadata: BTreeMap::new(),
+        };
+        queue.enqueue(observation).unwrap();
+        let mut inventory = AssetInventoryStore::open(&inventory_path).unwrap();
+        let cpe = "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*";
+        assert_eq!(inventory.import_approved(&queue, 1, "asset-pending", cpe, 50),
+            Err(AssetInventoryError::NotApproved));
+        queue.review(1, crate::AssetReviewDecision::Approve, "operator-1",
+            1_800_000_000_100, "verified for inventory").unwrap();
+        assert_eq!(inventory.import_approved(&queue, 1, "asset-pending", cpe, 50),
+            Ok(InventoryImportOutcome::Imported));
+        drop(inventory);
+        drop(queue);
+        let _ = fs::remove_file(&queue_path);
+        let _ = fs::remove_file(format!("{}.lock", queue_path.display()));
+        let _ = fs::remove_file(&inventory_path);
+        let _ = fs::remove_file(format!("{}.lock", inventory_path.display()));
     }
 
     #[test]
