@@ -1,29 +1,51 @@
 # Architecture
 
+Stovecoil is an authorization-controlled security assessment platform. It owns policy, provenance, asset intelligence, vulnerability intelligence, operator review, and bounded assessment orchestration. It does not own the execution engines or schedulers of the independent crawler and runtime projects.
+
 ## Component ownership
 
 | Component | Owns | Must not own |
 |---|---|---|
-| Stovecoil Core | Authorization scope, assessment policy, evidence schema, provenance | OS scheduling, native protocol stacks |
-| Probe Engine | Test planning and bounded execution | Arbitrary shell execution or unscoped network access |
-| Adaptive Intelligence (planned) | Evidence ranking, confidence and next-test recommendations | Self-modifying executable payloads |
-| Overhauled | Native protocol/runtime primitives, C++ adapters, hardware acceleration | Stovecoil policy decisions |
-| YuKKi-OS | Worker placement, lifecycle, NUMA policy, distributed resource budgets | Vulnerability truth/falsehood decisions |
+| Stovecoil Core | Target and authorization policy types, CPE/CVE correlation, inventory asset model, intelligence records and snapshots | OS scheduling, crawler execution, native protocol stacks |
+| Probe Engine | Bounded crawler intake, durable crawler queue, reviewed promotion, durable asset inventory, intelligence synchronization, bounded probe transport and assessment lifecycle | Arbitrary shell execution, unscoped network access, implicit authorization |
+| Stovecoil CLI | Explicit operator commands for synchronization, crawler review, inventory import/list/triage, simulation | Background discovery, hidden authorization, autonomous target expansion |
+| Production HTTP/WASM crawler | Production network asset collection and source-side observation generation | Stovecoil authorization or review decisions |
+| YuKKi-OS | NUMA-aware distributed placement, worker lifecycle, system resource scheduling | Stovecoil vulnerability decisions or target authorization |
+| Chaos Crawler | Controlled adversarial data generation and reproducible scenario execution | Production asset promotion |
+| Overhauled | Native protocol/runtime primitives and accelerator backends | Stovecoil policy decisions |
 
-## Execution flow
+Adapters and intake contracts are boundary mechanisms. Crawler hot paths remain outside Stovecoil; the platform consumes bounded observations and preserves their provenance.
 
-1. Operator defines an assessment and explicit target scope.
-2. Policy validates the scope, budget, mode and expiry.
-3. Planner selects tests from a signed/versioned test catalogue.
-4. Execution adapter runs tests in an isolated worker.
-5. Evidence is normalized, timestamped and linked to test provenance.
-6. Adaptive ranking recommends the next safe test; it cannot expand scope.
-7. Findings are exported for remediation and regression verification.
+## Data and operator workflow
 
-## Adaptation invariant
+1. Independent crawlers emit versioned, bounded observations.
+2. Stovecoil validates source identity, observation kind, schema, field bounds, and duplicate identity before durable queue admission.
+3. An operator reviews eligible production HTTP asset/service/endpoint candidates. NUMA telemetry and Chaos observations cannot be promoted.
+4. An explicit inventory-import command requires an already-approved queue record plus operator-supplied asset ID, CPE 2.3 identity, and criticality.
+5. The durable inventory retains the original observation, queue sequence, reviewer, timestamp, and rationale.
+6. Inventory triage compares stored CPE data with the local NVD/CISA KEV/Canadian Cyber Centre intelligence snapshot and reports affected, indeterminate, or not-affected outcomes.
+7. If an operator chooses to assess a target, that is a separate workflow requiring an independently supplied authorization manifest, exact request scope, pinned addresses, bounded resource policy, and cancellation controls.
+8. Assessment evidence, receipts, attempts, and lifecycle events are retained separately from crawler observations and vulnerability intelligence.
 
-Learning may change test ordering and prioritization. It may not silently expand targets, increase budgets, change authorization, enable live execution, or weaken isolation. Any such change requires a new operator-approved assessment policy.
+## Authorization invariant
 
-## Initial execution mode
+Crawler observation, queue approval, inventory import, vulnerability correlation, and triage are not authorization events. None of them may resolve a target for probing, construct a live request, expand target scope, create an authorization manifest, or dispatch an assessment.
 
-`SimulationOnly` is the only supported mode in this bootstrap. Live network transport and exploit validation are intentionally absent.
+Only the separately authorized assessment path can initiate live network activity. It preflights caller-supplied requests and pinned addresses, enforces aggregate admission limits, records attempt lifecycle, supports cancellation, and produces bounded receipts. The current live path remains subject to independent security review and deployment qualification; it is not represented as production-ready.
+
+## Storage boundaries
+
+- Crawler queue, asset inventory, intelligence snapshot, and assessment lifecycle store are separate local single-host stores.
+- Each store uses bounded snapshots and an exclusive advisory writer lock.
+- Snapshot publication uses a synced staging file and atomic rename; Unix parent-directory synchronization is used where implemented.
+- The asset inventory is bounded to 64 MiB and 100,000 records. It rejects capacity overflow and conflicting source identities rather than silently evicting or rewriting data.
+- Current stores are not distributed databases, tamper-proof audit services, encrypted backups, or power-loss-qualified storage on every supported filesystem.
+- No age-only retention or automatic compaction is permitted. Retention policy must preserve review, provenance, identity, and audit semantics.
+
+## Performance and integration invariant
+
+Interoperability work belongs at process and subsystem boundaries. It must not insert serialization, generic broker hops, or repeated capability negotiation into crawler, scheduler, NUMA allocation, or native execution hot paths. Stovecoil's role is to accept bounded observations and orchestrate operator-controlled policy; it does not need to participate in the fast path of any crawler or accelerator.
+
+## Current limitations
+
+The inventory is local and operator-curated. Product/version extraction from free text, multi-host inventory coordination, signed inventory attestations, lifecycle retirement/merge workflows, full CPE conformance qualification, and off-host replication remain future work. Independent security review and deployment-specific durability qualification remain outstanding before production live assessment.
