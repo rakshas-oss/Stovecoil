@@ -81,6 +81,7 @@ The triage command uses the existing conservative CPE correlation implementation
 - `indeterminate` means the available CPE expansion or version information is insufficient or ambiguous.
 - `not_affected` means the current matcher found the relevant criterion disjoint.
 - The priority value is a relative review-ordering score based on available CVSS, KEV, and operator criticality signals. It is not exploitability probability.
+- Triage is bounded to 1,000,000 asset/CVE comparisons per invocation; larger workloads fail closed rather than consuming unbounded CPU or memory.
 
 Triage is read-only. It does not resolve DNS, contact an asset, create a network authorization, generate live probe requests, or dispatch an assessment. A later assessment requires independent operator target selection and a valid authorization manifest.
 
