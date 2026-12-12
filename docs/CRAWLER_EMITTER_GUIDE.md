@@ -73,6 +73,8 @@ The repository keeps one representative JSON fixture per source under `crates/pr
 
 Intake is not authorization. Candidate observations cannot create `NetworkAuthorization`, resolve or pin addresses, create `LiveProbeRequest`, or start `AssessmentExecutionApi`. An operator must separately review the asset and provide an authorization manifest with exact scope and approved pinned addresses before any live assessment.
 
-## Current integration status
+## Current integration status (v0.1.0)
 
-Stovecoil implements the versioned intake and conformance fixtures. This repository does not contain source-side emitter changes in the other crawler projects, and it does not yet provide a durable queue or remote ingestion endpoint. Those require separate, explicitly scoped integration work.
+Stovecoil v0.1.0 implements the versioned intake contracts and source-specific conformance fixtures for the production HTTP/WASM crawler, YuKKi-OS NUMA-aware crawler, and Chaos Crawler. It also includes an opt-in local durable queue with restart recovery, bounded backup/restore, stable-identity replay, and explicit one-way operator review. Only reviewed production HTTP asset/service/endpoint candidates may be imported into the operator-curated inventory.
+
+This repository does not contain source-side emitter changes in the other crawler projects and does not provide a remote ingestion service. The adapters are ingestion boundaries, not crawler execution engines or schedulers. Source-side emitter integration remains separate repository work; YuKKi-OS and the crawler runtimes are not modified by this release.

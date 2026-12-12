@@ -1,5 +1,7 @@
 # Stovecoil
 
+**Release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0) · **Status:** published · **CI:** formatting/lint and Ubuntu/Windows workspace tests passed.
+
 **Authorization-controlled security assessment platform for adversarial validation, network asset intelligence, provenance-aware discovery, and operator-governed assessment workflows.**
 
 Stovecoil is a Rust-first platform for managing controlled security assessment from authorized scope through evidence and operator review. It brings together assessment policy, target authorization, network-asset intelligence, crawler-observation intake, vulnerability intelligence, and auditable assessment workflows.
@@ -64,4 +66,10 @@ See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler
 
 ## License
 
-Choose a repository license before publishing; dependency-license compatibility has not yet been reviewed.
+The workspace declares `UNLICENSED` and the repository does not grant reuse, redistribution, or modification rights through an open-source license. Add and review an explicit license before distributing the code under open-source terms.
+
+## v0.1.0 release scope
+
+Stovecoil v0.1.0 is the first published release of the authorization-controlled assessment and intelligence platform. It includes bounded intake for the production HTTP/WASM, NUMA-aware, and Chaos Crawler sources; a durable local crawler queue with operator review; a durable operator-curated asset inventory and append-only lifecycle history; NVD, CISA KEV, Canadian Cyber Centre, and EPSS intelligence workflows; and a bounded authorization-first live HTTP assessment foundation.
+
+The release passed formatting/lint checks and the complete workspace test suite on Ubuntu and Windows. These CI results are not an independent security audit. Live assessment remains non-production-ready pending independent security review and deployment qualification. See [CHANGELOG](CHANGELOG.md) and the [v0.1.0 release](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0).

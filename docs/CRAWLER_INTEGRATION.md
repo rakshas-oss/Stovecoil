@@ -103,3 +103,9 @@ Backups preserve queue sequence numbers, source identity, original observations,
 ## Crash-recovery qualification
 
 The queue's persistence regression suite injects process-loss boundaries at two points: after the replacement snapshot's temporary file is synced but before rename, and immediately after rename but before the parent-directory sync. The first case must leave the prior committed snapshot readable; an orphan temporary file is ignored during open. The second is reported as `CommittedButDurabilityUnconfirmed`; reopening must inspect the destination because the renamed snapshot may already be visible. These deterministic tests validate application-level recovery decisions, not physical power-loss behavior or every filesystem's guarantees. Deployment qualification still requires testing on the actual supported filesystems and mount options.
+
+## Release baseline: v0.1.0
+
+The released integration surface includes three distinct source adapters and conformance fixtures, bounded versioned intake, an opt-in durable local queue, restart/replay validation, bounded local backup/restore, operator review, and one-way promotion of eligible production HTTP observations into the durable asset inventory. Asset lifecycle history is append-only and operator-authored.
+
+The NUMA-aware crawler, production HTTP/WASM crawler, and Chaos Crawler retain separate responsibilities. Stovecoil does not schedule or execute them. Source-side emitter changes and remote ingestion are not included. Queue persistence tests cover deterministic application-level crash boundaries; they do not establish physical power-loss safety or off-host disaster recovery.

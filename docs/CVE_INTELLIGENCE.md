@@ -101,3 +101,15 @@ The CLI reports each feed's Updated/NotModified/Failed outcome, explicit freshne
 Opening an intelligence store creates/opens a sibling `.lock` file and acquires an exclusive operating-system advisory lock before loading the snapshot. The lock remains held by the `IntelligenceStore` handle; another process or second open cannot concurrently write the same path and receives `StoreLocked`. The OS releases the lock on process exit, so a stale PID marker is not used and crash recovery does not depend on guessing whether a process is alive. The lock file itself is intentionally persistent; deleting it while a process may hold it could split lock ownership across file identities.
 
 Commits serialize and validate the complete snapshot, write a uniquely named temporary file, sync its contents, atomically rename it over the destination, and sync the containing directory on Unix. A crash before rename leaves the previous snapshot authoritative; a crash after rename leaves the new snapshot authoritative subject to the filesystem's durability guarantees. Orphan temporary files are ignored, not loaded as snapshots. This is local-filesystem coordination, not a distributed lock: do not place the store on filesystems whose advisory-lock or rename semantics are unknown, and do not share it across hosts.
+
+## Release baseline: v0.1.0
+
+The release includes bounded NVD CVE 2.0 retrieval and reconciliation, CISA KEV and Canadian Cyber Centre feed handling, durable local intelligence snapshots, CPE match-criteria resolution, conservative asset correlation, and explicit indeterminate outcomes for incomplete or ambiguous criteria. CPE 2.3 wildcard-edge validation includes the conformance corrections shipped in PR #56.
+
+The matcher is not yet exhaustively qualified against the complete NISTIR 7696 vector set and fuzz corpus. NVD match-criteria resolution remains bounded to a single page; automatic pagination, caching, and refresh/checkpointing remain roadmap work. Triage is prioritization support, not proof of exploitability or authorization.
+
+## Release baseline: v0.1.0
+
+The release includes bounded NVD CVE 2.0 retrieval and reconciliation, CISA KEV and Canadian Cyber Centre feed handling, durable local intelligence snapshots, CPE match-criteria resolution, conservative asset correlation, and explicit indeterminate outcomes for incomplete or ambiguous criteria. CPE 2.3 wildcard-edge validation includes the conformance corrections shipped in PR #56.
+
+The matcher is not yet exhaustively qualified against the complete NISTIR 7696 vector set and fuzz corpus. NVD match-criteria resolution remains bounded to a single page; automatic pagination, caching, and refresh/checkpointing remain roadmap work. Triage is prioritization support, not proof of exploitability or authorization.

@@ -25,3 +25,9 @@ These tests do not simulate power loss or prove filesystem durability. Deploymen
 `IntelligenceStore::restore_from` reads a backup under the same 64 MiB bound, validates the complete snapshot and schema, then routes it through the normal write-sync-rename commit path. Invalid backups leave the committed store unchanged. Restore requires the caller to hold the store's exclusive local writer lock, as with all store operations.
 
 These APIs provide deterministic local backup/restore mechanics and regression coverage; they do not replace off-host backup, filesystem-specific durability qualification, backup retention policy, or a tested disaster-recovery procedure. Store backups securely because vulnerability intelligence and provenance may be operationally sensitive.
+
+## Release status: v0.1.0
+
+The release includes bounded local snapshot persistence, exclusive advisory writer locking, staged write/sync/rename publication, validated backup and restore, and explicit reporting of post-publication durability uncertainty. These guarantees are scoped to the implemented local-store behavior.
+
+This is not off-host replication, encryption, tamper-evident backup, a distributed lock, or a universal filesystem/power-loss guarantee. Qualify the actual filesystem and mount configuration and maintain independent off-host backups before relying on this store for disaster recovery.

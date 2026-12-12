@@ -104,3 +104,9 @@ Before implementing a live adapter, all of the following must be demonstrated:
 7. The adapter adds no mandatory dependency or hot-path overhead to existing crawler, broker or Wasmtime workloads.
 
 Until these gates pass, Stovecoil's live HTTP transport remains a low-level primitive rather than a production assessment scheduler or isolated execution adapter.
+
+## v0.1.0 implementation boundary
+
+The v0.1.0 release establishes Stovecoil's policy, provenance, crawler intake, intelligence, inventory, and bounded live HTTP assessment foundations. It does not ship a supervised external probe-module runtime, a YuKKi-OS worker adapter, or an Overhauled native adapter. Those integrations remain future work and must satisfy the cancellation, teardown, isolation, provenance, versioning, and no-hot-path-overhead gates described above.
+
+The released crawler adapters consume observations only; they do not alter crawler runtimes or scheduling. The live HTTP primitive remains explicitly authorization-bound and non-production-ready pending independent security review and deployment qualification.
