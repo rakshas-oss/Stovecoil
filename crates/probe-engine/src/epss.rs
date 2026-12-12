@@ -52,6 +52,7 @@ pub fn parse_epss_csv(input: &str, source_date: &str, fetched_at: &str) -> Resul
     if input.len() > MAX_CSV_BYTES { return Err(EpssError::SnapshotTooLarge); }
     validate_date(source_date)?;
     validate_timestamp(fetched_at)?;
+    if source_date > &fetched_at[..10] { return Err(EpssError::InvalidDate); }
     let mut lines = input.lines().filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'));
     let header = lines.next().ok_or(EpssError::InvalidCsv)?;
     if header.trim() != "cve,epss,percentile" { return Err(EpssError::InvalidCsv); }
@@ -192,7 +193,36 @@ fn validate_date(s: &str) -> Result<(), EpssError> {
     if d<1 || d>md { return Err(EpssError::InvalidDate); } Ok(())
 }
 fn validate_timestamp(s: &str) -> Result<(), EpssError> {
-    if s.len()<20 || s.len()>40 || !s.ends_with('Z') || !s.as_bytes().contains(&b'T') { return Err(EpssError::InvalidTimestamp); }
+    let bytes = s.as_bytes();
+    if !(20..=40).contains(&bytes.len())
+        || bytes.get(10) != Some(&b'T')
+        || bytes.last() != Some(&b'Z')
+        || bytes.get(4) != Some(&b'-')
+        || bytes.get(7) != Some(&b'-')
+        || bytes.get(13) != Some(&b':')
+        || bytes.get(16) != Some(&b':')
+    {
+        return Err(EpssError::InvalidTimestamp);
+    }
+    validate_date(&s[..10]).map_err(|_| EpssError::InvalidTimestamp)?;
+    for range in [11..13, 14..16, 17..19] {
+        if !bytes[range].iter().all(u8::is_ascii_digit) {
+            return Err(EpssError::InvalidTimestamp);
+        }
+    }
+    let hour = s[11..13].parse::<u8>().map_err(|_| EpssError::InvalidTimestamp)?;
+    let minute = s[14..16].parse::<u8>().map_err(|_| EpssError::InvalidTimestamp)?;
+    let second = s[17..19].parse::<u8>().map_err(|_| EpssError::InvalidTimestamp)?;
+    if hour > 23 || minute > 59 || second > 59 {
+        return Err(EpssError::InvalidTimestamp);
+    }
+    if bytes.len() > 20 {
+        if bytes[19] != b'.' || bytes.len() == 21
+            || !bytes[20..bytes.len() - 1].iter().all(u8::is_ascii_digit)
+        {
+            return Err(EpssError::InvalidTimestamp);
+        }
+    }
     Ok(())
 }
 fn days_from_date(s: &str) -> i64 {
