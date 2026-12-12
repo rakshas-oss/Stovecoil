@@ -266,6 +266,19 @@ impl DurableCrawlerQueue {
     }
 }
 
+fn promoted_asset_from_record(record: &QueuedCrawlerObservation) -> Option<PromotedAsset> {
+    match &record.review {
+        Some(AssetReview::Approved { reviewer, reviewed_at_unix_ms, rationale }) => Some(PromotedAsset {
+            queue_sequence: record.sequence,
+            observation: record.observation.clone(),
+            reviewer: reviewer.clone(),
+            reviewed_at_unix_ms: *reviewed_at_unix_ms,
+            rationale: rationale.clone(),
+        }),
+        _ => None,
+    }
+}
+
 fn identity_key(observation: &CrawlerObservation) -> (CrawlerSource, String, String) {
     (observation.source, observation.source_instance.clone(), observation.observation_id.clone())
 }
