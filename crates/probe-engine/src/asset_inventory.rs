@@ -482,7 +482,7 @@ fn validate_snapshot(snapshot: &InventorySnapshot) -> Result<(), AssetInventoryE
     let mut states = BTreeMap::<String, AssetLifecycleStatus>::new();
     for event in &snapshot.lifecycle_events {
         if event.sequence != expected_sequence
-            || !snapshot.records.values().any(|record| record.asset.asset_id == event.asset_id)
+            || !asset_ids.contains(event.asset_id.as_str())
             || event.actor.trim().is_empty() || event.actor.len() > MAX_REVIEWER_BYTES
             || event.rationale.trim().is_empty() || event.rationale.len() > MAX_RATIONALE_BYTES
             || event.actor.chars().any(char::is_control) || event.rationale.chars().any(char::is_control)
