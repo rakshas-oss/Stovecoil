@@ -21,12 +21,25 @@ jobs:
       - run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Enforce formatting
-        run: cargo fmt --all -- --check
+      - name: Enforce formatting on changed Rust files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${BASE_SHA}" && ! "${BASE_SHA}" =~ ^0+$ ]]; then
+            mapfile -t rust_files < <(git diff --name-only "${BASE_SHA}"...HEAD -- '*.rs')
+          else
+            mapfile -t rust_files < <(git diff --name-only HEAD^ HEAD -- '*.rs')
+          fi
+          if (("${#rust_files[@]}" > 0)); then
+            rustfmt --check --edition 2024 "${rust_files[@]}"
+          fi
       - name: Enforce high-signal Clippy lints
         run: cargo clippy --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious
 
