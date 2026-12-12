@@ -505,8 +505,7 @@ mod tests {
             EpssError::DuplicateCveId
         );
 
-        let snapshot =
-            parse_epss_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z").unwrap();
+        let snapshot = parse_epss_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z").unwrap();
         assert_eq!(
             snapshot.freshness("2026-12-09", 7),
             Err(EpssError::InvalidDate)
@@ -637,5 +636,4 @@ mod tests {
         }
         fs::remove_dir_all(directory).unwrap();
     }
-
 }
