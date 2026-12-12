@@ -536,6 +536,7 @@ mod tests {
         assert!(!path.exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn lock_probe_child_process() {
         let Ok(path) = std::env::var("STOVECOIL_INTELLIGENCE_LOCK_PROBE") else {
@@ -547,6 +548,7 @@ mod tests {
         ));
     }
 
+    #[cfg(unix)]
     #[test]
     fn rejects_a_second_writer_until_the_first_store_is_dropped() {
         let path = path();
