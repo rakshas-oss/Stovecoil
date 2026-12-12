@@ -32,6 +32,8 @@
 - [x] Durable local operator-curated asset inventory with exclusive writer lock, bounded atomic snapshots, source-identity deduplication, and retained crawler/reviewer provenance.
 - [x] Explicit inventory import from approved production HTTP observations with operator-supplied CPE 2.3 and criticality; reject NUMA/Chaos sources and conflicting identities.
 - [x] Read-only inventory/CVE triage using conservative CPE matching and stored intelligence records; no network activity or authorization side effects.
+- [x] Append-only operator asset lifecycle ledger for reconfirmation, explicit metadata change, retirement, and reactivation; retain provenance and exclude retired assets from active triage.
+- [x] Version-2 bounded inventory snapshots with version-1 read compatibility, lifecycle transition validation, and bounded one-pass state projection.
 - [ ] EPSS ingestion and freshness-aware intelligence ranking.
 - [ ] Signed assessment approval manifests and expiry.
 - [ ] Test catalogue schema review and provenance format.
@@ -40,6 +42,7 @@
 - [x] Single-process live assessment coordinator joining immutable authorization, aggregate admission, durable attempt journaling, receipts, cancellation and fail-closed restart recovery.
 - [x] Authorization-first bounded batch execution API with whole-batch preflight, stable job/attempt IDs, sequential dispatch, progress callbacks, cancellation, and durable attempt/receipt retrieval.
 - [ ] Tamper-evident signed audit chain, multi-host coordination, and deployment-specific recovery qualification.
+- [ ] Asset merge workflow with explicit source-to-survivor lineage and conflict review; do not merge or delete assets implicitly.
 - [x] Per-assessment aggregate live-probe request/rate/concurrency admission, bounded reservations and cancellation propagation for waiting/in-flight futures.
 - [x] Bounded, versioned in-process intake adapters for production HTTP, NUMA-aware, and Chaos Crawler observations; source-specific validation, provenance, deduplication and capacity rejection.
 - [x] Stovecoil-side JSON wire contract with stable snake_case enum values and one source-specific conformance fixture per crawler.
