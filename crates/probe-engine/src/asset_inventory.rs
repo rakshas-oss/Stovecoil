@@ -302,13 +302,25 @@ fn valid_cpe23(value: &str) -> bool {
     }
     let mut separators = 0usize;
     let mut escaped = false;
+    let mut component_has_content = false;
     for ch in value.chars() {
-        if escaped { escaped = false; }
-        else if ch == '\\' { escaped = true; }
-        else if ch == ':' { separators += 1; }
-        else if ch.is_control() { return false; }
+        if escaped {
+            escaped = false;
+            component_has_content = true;
+        } else if ch == '\\' {
+            escaped = true;
+            component_has_content = true;
+        } else if ch == ':' {
+            if !component_has_content { return false; }
+            separators += 1;
+            component_has_content = false;
+        } else if ch.is_control() {
+            return false;
+        } else {
+            component_has_content = true;
+        }
     }
-    !escaped && separators == 12
+    !escaped && component_has_content && separators == 12
 }
 
 fn identity_key(observation: &CrawlerObservation) -> String {
@@ -472,6 +484,8 @@ mod tests {
         let mut store = AssetInventoryStore::open(&path).unwrap();
         let approved = promoted();
         assert_eq!(store.import_promoted(&approved, "asset-7", "not-a-cpe", 80),
+            Err(AssetInventoryError::InvalidRecord));
+        assert_eq!(store.import_promoted(&approved, "asset-7", "cpe:2.3:a::product:1.2.3:*:*:*:*:*:*:*", 80),
             Err(AssetInventoryError::InvalidRecord));
         assert_eq!(store.import_promoted(&approved, "asset-7",
             "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80),
