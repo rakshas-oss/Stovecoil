@@ -295,9 +295,7 @@ fn validate_promoted(promoted: &PromotedAsset) -> Result<(), AssetInventoryError
 }
 
 fn valid_cpe23(value: &str) -> bool {
-    if value.len() > MAX_CPE_BYTES || !value.starts_with("cpe:2.3:")
-        || value.chars().any(char::is_whitespace)
-    {
+    if value.len() > MAX_CPE_BYTES || !value.starts_with("cpe:2.3:") {
         return false;
     }
     let mut separators = 0usize;
@@ -314,7 +312,7 @@ fn valid_cpe23(value: &str) -> bool {
             if !component_has_content { return false; }
             separators += 1;
             component_has_content = false;
-        } else if ch.is_control() {
+        } else if ch.is_control() || ch.is_whitespace() {
             return false;
         } else {
             component_has_content = true;
