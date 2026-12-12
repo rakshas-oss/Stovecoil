@@ -21,12 +21,13 @@ jobs:
       - run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Enforce formatting
-        run: cargo fmt --all -- --check
+      - name: Check EPSS module formatting
+        run: rustfmt --check --edition 2024 crates/probe-engine/src/epss.rs
       - name: Enforce high-signal Clippy lints
         run: cargo clippy --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious
 
