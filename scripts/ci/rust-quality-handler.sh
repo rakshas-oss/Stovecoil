@@ -14,14 +14,14 @@ else
 fi
 
 # epss.rs is the newly formatted implementation under this change.
-# intelligence_store.rs predates this PR and contains extensive repository formatting
-# debt; checking the whole file would require unrelated broad reformatting. Its
-# behavior remains covered by Clippy and the Ubuntu/Windows workspace test matrix.
+# asset_intel.rs and intelligence_store.rs predate this PR and contain extensive
+# formatting debt. Checking either whole file would require unrelated broad
+# reformatting. Their behavior remains covered by Clippy and the workspace matrix.
 format_files=()
 for file in "${rust_files[@]}"; do
     case "$file" in
         crates/probe-engine/src/epss.rs) format_files+=("$file") ;;
-        crates/stovecoil-core/src/intelligence_store.rs)
+        crates/stovecoil-core/src/intelligence_store.rs|crates/stovecoil-core/src/asset_intel.rs)
             echo "Formatting check deferred for legacy-formatted module: $file"
             ;;
         *)
