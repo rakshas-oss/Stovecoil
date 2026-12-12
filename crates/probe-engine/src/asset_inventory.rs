@@ -373,9 +373,6 @@ fn validate_record(record: &AssetInventoryRecord) -> Result<(), AssetInventoryEr
 mod tests {
     use super::*;
     use crate::CRAWLER_OBSERVATION_SCHEMA_VERSION;
-    use std::collections::BTreeMap;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
     static TEST_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
     fn path(label: &str) -> PathBuf {
