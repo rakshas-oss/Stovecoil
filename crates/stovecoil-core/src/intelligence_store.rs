@@ -351,7 +351,9 @@ impl std::error::Error for IntelligenceStoreError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{process::Command, time::{SystemTime, UNIX_EPOCH}};
+    #[cfg(unix)]
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn path() -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
