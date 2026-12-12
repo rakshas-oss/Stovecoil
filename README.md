@@ -25,7 +25,7 @@ The vulnerability intelligence layer ingests NVD CVE 2.0, CISA KEV, and the Cana
 
 ## Crawler interoperability
 
-Stovecoil provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. The repository includes one JSON conformance fixture per crawler and a stable snake_case wire format. An opt-in local durable queue provides restart recovery, stable-identity replay, and one-way operator review; only production HTTP asset/service/endpoint candidates can be promoted into inventory. The CLI now exposes read-only queue inspection and explicit one-way review decisions. Promotion never grants assessment authorization. See [Crawler interoperability](docs/CRAWLER_INTEGRATION.md) and the [crawler emitter guide](docs/CRAWLER_EMITTER_GUIDE.md).
+Stovecoil provides a bounded, versioned intake contract with three separate entry points for the production network asset/WASM HTTP crawler, the NUMA-aware crawler, and Chaos Crawler. The intake preserves source identity and observation provenance, validates source-specific observation kinds, rejects unsupported schemas and oversized payloads, deduplicates stable source identities, and fails closed at its fixed capacity. The repository includes one JSON conformance fixture per crawler and a stable snake_case wire format. An opt-in local durable queue provides restart recovery, stable-identity replay, and one-way operator review; only production HTTP asset/service/endpoint candidates can be promoted into inventory. The CLI exposes read-only queue inspection and explicit one-way review decisions. Approved production HTTP observations can be imported into a separate durable, operator-curated asset inventory with an operator-supplied CPE 2.3 identity and criticality. Inventory triage correlates those records against the local CVE intelligence snapshot without initiating network activity. Promotion and inventory import never grant assessment authorization. See [Crawler interoperability](docs/CRAWLER_INTEGRATION.md), the [crawler emitter guide](docs/CRAWLER_EMITTER_GUIDE.md), and [Operator asset inventory](docs/ASSET_INVENTORY.md).
 
 The three crawler roles remain distinct: the production HTTP/WASM crawler collects network assets; YuKKi-OS owns NUMA-aware distributed placement, worker lifecycle, and system-level resource scheduling; Chaos Crawler owns controlled adversarial data generation and scenario execution. Stovecoil consumes observations and preserves their provenance; it does not take over crawler execution or scheduling.
 
@@ -42,6 +42,9 @@ cargo run -p stovecoil-cli -- sync-once --store ./state/intelligence.json --boot
 cargo run -p stovecoil-cli -- sync --store ./state/intelligence.json --interval-seconds 3600
 cargo run -p stovecoil-cli -- crawler-list --queue ./state/crawler.json
 cargo run -p stovecoil-cli -- crawler-review --queue ./state/crawler.json --sequence 12 --decision approve --reviewer operator-1 --rationale "Confirmed against approved inventory record"
+cargo run -p stovecoil-cli -- inventory-import --queue ./state/crawler.json --inventory ./state/inventory.json --sequence 12 --asset-id edge-service-12 --cpe23 'cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*' --criticality 80
+cargo run -p stovecoil-cli -- inventory-list --inventory ./state/inventory.json
+cargo run -p stovecoil-cli -- inventory-triage --inventory ./state/inventory.json --store ./state/intelligence.json
 ```
 
 ## Ownership boundaries
@@ -54,7 +57,7 @@ The live assessment path uses a durable coordinator and an operator-facing bound
 
 ## Design
 
-See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler interoperability](docs/CRAWLER_INTEGRATION.md), [CVE intelligence synchronization](docs/CVE_INTELLIGENCE.md), and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
+See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler interoperability](docs/CRAWLER_INTEGRATION.md), [Operator asset inventory](docs/ASSET_INVENTORY.md), [CVE intelligence synchronization](docs/CVE_INTELLIGENCE.md), and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
 
 ## License
 
