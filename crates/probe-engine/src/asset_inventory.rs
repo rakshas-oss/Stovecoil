@@ -161,15 +161,34 @@ impl AssetInventoryStore {
 
     /// Return inventory records in stable asset-ID order, with explicit changes applied.
     pub fn records(&self) -> Vec<AssetInventoryRecord> {
+        let mut latest_assets = BTreeMap::<&str, &InventoryAsset>::new();
+        for event in &self.snapshot.lifecycle_events {
+            if let AssetLifecycleAction::Changed { asset } = &event.action {
+                latest_assets.insert(event.asset_id.as_str(), asset);
+            }
+        }
         self.snapshot.records.values().map(|record| {
             let mut current = record.clone();
-            for event in self.snapshot.lifecycle_events.iter().filter(|event| event.asset_id == record.asset.asset_id) {
-                if let AssetLifecycleAction::Changed { asset } = &event.action {
-                    current.asset = asset.clone();
-                }
+            if let Some(asset) = latest_assets.get(record.asset.asset_id.as_str()) {
+                current.asset = (*asset).clone();
             }
             current
         }).collect()
+    }
+
+    /// Derive all lifecycle states in one bounded pass over the event ledger.
+    pub fn lifecycle_statuses(&self) -> BTreeMap<String, AssetLifecycleStatus> {
+        let mut states: BTreeMap<String, AssetLifecycleStatus> = self.snapshot.records.values()
+            .map(|record| (record.asset.asset_id.clone(), AssetLifecycleStatus::Active))
+            .collect();
+        for event in &self.snapshot.lifecycle_events {
+            match &event.action {
+                AssetLifecycleAction::Retired => { states.insert(event.asset_id.clone(), AssetLifecycleStatus::Retired); }
+                AssetLifecycleAction::Reactivated => { states.insert(event.asset_id.clone(), AssetLifecycleStatus::Active); }
+                _ => {}
+            }
+        }
+        states
     }
 
     /// Return the complete append-only lifecycle history in commit order.
@@ -466,6 +485,7 @@ fn validate_snapshot(snapshot: &InventorySnapshot) -> Result<(), AssetInventoryE
             || !snapshot.records.values().any(|record| record.asset.asset_id == event.asset_id)
             || event.actor.trim().is_empty() || event.actor.len() > MAX_REVIEWER_BYTES
             || event.rationale.trim().is_empty() || event.rationale.len() > MAX_RATIONALE_BYTES
+            || event.actor.chars().any(char::is_control) || event.rationale.chars().any(char::is_control)
             || event.occurred_at_unix_ms == 0
         {
             return Err(AssetInventoryError::CorruptSnapshot);
