@@ -351,7 +351,7 @@ impl std::error::Error for IntelligenceStoreError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::{process::Command, time::{SystemTime, UNIX_EPOCH}};
 
     fn path() -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -537,13 +537,34 @@ mod tests {
     }
 
     #[test]
+    fn lock_probe_child_process() {
+        let Ok(path) = std::env::var("STOVECOIL_INTELLIGENCE_LOCK_PROBE") else {
+            return;
+        };
+        assert!(matches!(
+            IntelligenceStore::open(PathBuf::from(path)),
+            Err(IntelligenceStoreError::StoreLocked)
+        ));
+    }
+
+    #[test]
     fn rejects_a_second_writer_until_the_first_store_is_dropped() {
         let path = path();
         let (first, _) = IntelligenceStore::open(&path).unwrap();
-        assert!(matches!(
-            IntelligenceStore::open(&path),
-            Err(IntelligenceStoreError::StoreLocked)
-        ));
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "intelligence_store::tests::lock_probe_child_process",
+                "--nocapture",
+            ])
+            .env("STOVECOIL_INTELLIGENCE_LOCK_PROBE", &path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "child lock probe failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
         drop(first);
         let (second, _) = IntelligenceStore::open(&path).unwrap();
         drop(second);
