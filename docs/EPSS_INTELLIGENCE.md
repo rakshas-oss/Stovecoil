@@ -58,3 +58,9 @@ EPSS is CVE-level intelligence, not proof that an asset is affected. Asset appli
 EPSS support in this release consists of bounded FIRST CSV ingestion, strict validation, provenance-preserving local sidecar snapshots, explicit source and retrieval dates, freshness evaluation, and deterministic review ranking combined with independently visible KEV, CVSS, and operator criticality signals. Ranking weights are transparent provisional defaults, not empirically calibrated predictions.
 
 EPSS does not establish asset applicability, exploitability, or authorization. Missing or stale EPSS remains explicitly unknown rather than being treated as low risk. Import is local and operator-invoked; remote fetching and assessment dispatch are not part of this feature.
+
+## Release baseline: v0.1.0
+
+EPSS support in this release consists of bounded FIRST CSV ingestion, strict validation, provenance-preserving local sidecar snapshots, explicit source and retrieval dates, freshness evaluation, and deterministic review ranking combined with independently visible KEV, CVSS, and operator criticality signals. Ranking weights are transparent provisional defaults, not empirically calibrated predictions.
+
+EPSS does not establish asset applicability, exploitability, or authorization. Missing or stale EPSS remains explicitly unknown rather than being treated as low risk. Import is local and operator-invoked; remote fetching and assessment dispatch are not part of this feature.
