@@ -1,13 +1,15 @@
 use probe_engine::{
     run_intelligence_sync_once, AssetReview, AssetReviewDecision, CrawlerQueueError,
-    CveIntelligenceClient, CyberCentreFeedClient, DurableCrawlerQueue, FeedRunOutcome,
+    CveIntelligenceClient, CyberCentreFeedClient, DurableCrawlerQueue, FeedRunOutcome,\
+    AssetInventoryStore, InventoryImportOutcome,
 };
 use std::{error::Error, path::PathBuf, time::Duration};
 use stovecoil_core::{IntelligenceFeed, IntelligenceStore};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const DEFAULT_STORE: &str = "stovecoil-intelligence.json";
-const DEFAULT_QUEUE: &str = "stovecoil-crawler-queue.json";
+const DEFAULT_QUEUE: &str = "stovecoil-crawler-queue.json";\
+const DEFAULT_INVENTORY: &str = "stovecoil-inventory.json";
 const DEFAULT_INTERVAL_SECONDS: u64 = 3_600;
 const MIN_INTERVAL_SECONDS: u64 = 60;
 
@@ -180,7 +182,11 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
     }
 
     let mut store = PathBuf::from(DEFAULT_STORE);
-    let mut queue = PathBuf::from(DEFAULT_QUEUE);
+    let mut queue = PathBuf::from(DEFAULT_QUEUE);\
+    let mut inventory = PathBuf::from(DEFAULT_INVENTORY);\
+    let mut asset_id = None;\
+    let mut cpe23 = None;\
+    let mut criticality = None;
     let mut bootstrap_start = None;
     let mut interval_seconds = DEFAULT_INTERVAL_SECONDS;
     let mut sequence = None;
@@ -191,7 +197,12 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
     while let Some(argument) = args.next() {
         match argument.as_str() {
             "--store" => store = PathBuf::from(args.next().ok_or_else(|| input_error("--store requires a path"))?),
-            "--queue" => queue = PathBuf::from(args.next().ok_or_else(|| input_error("--queue requires a path"))?),
+            "--queue" => queue = PathBuf::from(args.next().ok_or_else(|| input_error("--queue requires a path"))?),\
+            "--inventory" => inventory = PathBuf::from(args.next().ok_or_else(|| input_error("--inventory requires a path"))?),\
+            "--asset-id" => asset_id = Some(args.next().ok_or_else(|| input_error("--asset-id requires an identifier"))?),\
+            "--cpe23" => cpe23 = Some(args.next().ok_or_else(|| input_error("--cpe23 requires a CPE 2.3 string"))?),\
+            "--criticality" => criticality = Some(args.next().ok_or_else(|| input_error("--criticality requires 0..100"))?\
+                .parse().map_err(|_| input_error("--criticality must be an integer from 0 to 100"))?),
             "--bootstrap-start" => bootstrap_start = Some(args.next().ok_or_else(|| input_error("--bootstrap-start requires a UTC timestamp"))?),
             "--interval-seconds" => {
                 interval_seconds = args.next()
@@ -252,8 +263,18 @@ fn print_help() {
     println!("  sync-once [options]                      Run one official-feed synchronization");
     println!("  sync [options]                           Repeat synchronization until Ctrl-C");
     println!("  crawler-list [--queue PATH]              List retained crawler observations and review state");
-    println!("  crawler-review [options]                 Record one operator review decision");
+    println!("  crawler-review [options]                 Record one operator review decision");\
+    println!("  inventory-import [options]               Import one approved production HTTP observation");\
+    println!("  inventory-list [--inventory PATH]        List durable operator-curated inventory");
     println!();
+    println!("Inventory options:");\
+    println!("  --inventory PATH                         Inventory snapshot (default: {DEFAULT_INVENTORY})");\
+    println!("  --queue PATH                             Source queue snapshot (default: {DEFAULT_QUEUE})");\
+    println!("  --sequence N                             Approved queue sequence to import");\
+    println!("  --asset-id ID                            Stable operator-assigned inventory ID");\
+    println!("  --cpe23 CPE                              Operator-verified CPE 2.3 product identity");\
+    println!("  --criticality 0..100                     Operator-assigned business criticality");\
+    println!();\
     println!("Crawler review options:");
     println!("  --queue PATH                             Queue snapshot (default: {DEFAULT_QUEUE})");
     println!("  --sequence N                             Queue sequence to review");
@@ -266,7 +287,8 @@ fn print_help() {
     println!("  --bootstrap-start RFC3339-UTC            Required for a new store; existing stores resume their saved cursor");
     println!("  --interval-seconds N                     Delay between cycles for 'sync' (default: {DEFAULT_INTERVAL_SECONDS}; minimum: {MIN_INTERVAL_SECONDS})");
     println!();
-    println!("Crawler review is local and read/write locked. It never creates authorization or launches an assessment.");
+    println!("Crawler review is local and read/write locked. It never creates authorization or launches an assessment.");\
+    println!("Inventory import accepts only an already-approved production HTTP observation; CPE and criticality are operator-supplied.");
     println!("Only production HTTP asset/service/endpoint candidates can be approved for inventory promotion.");
     println!("NUMA and Chaos observations remain provenance-bearing evidence and cannot be promoted.");
 }
