@@ -42,3 +42,9 @@
 - Treat absent accelerators as normal; retain a CPU path.
 - Keep Overhauled and YuKKi-OS optional at build time for standalone tests.
 - Pin integration versions and test supported version pairs in CI.
+
+## v0.1.0 baseline and remaining integration work
+
+The v0.1.0 release delivers the standalone Rust policy/intelligence platform, bounded three-crawler observation intake, local durable queue and operator review, operator-curated asset inventory, EPSS ranking, and the authorization-first bounded HTTP assessment foundation.
+
+The Overhauled C++/ABI adapter, YuKKi-OS supervised worker/job adapter, source-side crawler emitters, synthetic protocol corpus, and offline-calibrated adaptive ranking are not included in this release. Keep those as independently reviewed integrations; do not add mandatory broker hops, serialization, or capability negotiation to crawler, scheduler, NUMA, or native execution hot paths. Live assessment is not production-ready until independent security review and deployment qualification are complete.
