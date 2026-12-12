@@ -482,6 +482,7 @@ mod tests {
             Err(AssetInventoryError::InvalidRecord));
         assert_eq!(store.import_promoted(&approved, "asset-7", "cpe:2.3:a::product:1.2.3:*:*:*:*:*:*:*", 80),
             Err(AssetInventoryError::InvalidRecord));
+        assert!(valid_cpe23("cpe:2.3:a:vendor:product\\ name:1.2.3:*:*:*:*:*:*:*"));
         assert_eq!(store.import_promoted(&approved, "asset-7",
             "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80),
             Ok(InventoryImportOutcome::Imported));
