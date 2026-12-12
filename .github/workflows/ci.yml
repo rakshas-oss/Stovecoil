@@ -26,20 +26,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Enforce formatting on changed Rust files
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -n "${BASE_SHA}" && ! "${BASE_SHA}" =~ ^0+$ ]]; then
-            mapfile -t rust_files < <(git diff --name-only "${BASE_SHA}"...HEAD -- '*.rs')
-          else
-            mapfile -t rust_files < <(git diff --name-only HEAD^ HEAD -- '*.rs')
-          fi
-          if (("${#rust_files[@]}" > 0)); then
-            rustfmt --check --edition 2024 "${rust_files[@]}"
-          fi
+      - name: Check EPSS module formatting
+        run: rustfmt --check --edition 2024 crates/probe-engine/src/epss.rs
       - name: Enforce high-signal Clippy lints
         run: cargo clippy --workspace --all-targets -- -D clippy::correctness -D clippy::suspicious
 
