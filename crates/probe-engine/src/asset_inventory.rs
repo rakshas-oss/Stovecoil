@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use stovecoil_core::{InventoryAsset, TargetId};
 
-const INVENTORY_SCHEMA_VERSION: u16 = 1;
+const INVENTORY_SCHEMA_VERSION: u16 = 2;
+const MAX_LIFECYCLE_EVENTS: usize = 500_000;
 const MAX_INVENTORY_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_INVENTORY_ASSETS: usize = 100_000;
 const MAX_ASSET_ID_BYTES: usize = 256;
@@ -42,6 +43,39 @@ pub struct AssetInventoryRecord {
     pub provenance: AssetInventoryProvenance,
 }
 
+/// An append-only operator decision affecting an inventory asset's lifecycle.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct AssetLifecycleEvent {
+    /// Monotonically increasing event sequence within this inventory.
+    pub sequence: u64,
+    /// Stable operator-assigned asset identifier.
+    pub asset_id: String,
+    /// Explicit lifecycle operation and, for changes, the complete replacement asset data.
+    pub action: AssetLifecycleAction,
+    /// Operator identity responsible for the decision.
+    pub actor: String,
+    /// Event time in Unix milliseconds.
+    pub occurred_at_unix_ms: u64,
+    /// Required operator rationale.
+    pub rationale: String,
+}
+
+/// Supported append-only lifecycle actions.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub enum AssetLifecycleAction {
+    Reconfirmed,
+    Changed { asset: InventoryAsset },
+    Retired,
+    Reactivated,
+}
+
+/// Current lifecycle status derived from the retained event history.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AssetLifecycleStatus {
+    Active,
+    Retired,
+}
+
 /// Result of importing an approved crawler observation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InventoryImportOutcome {
@@ -64,6 +98,10 @@ pub enum AssetInventoryError {
     CapacityExceeded,
     /// The supplied asset fields or provenance are invalid.
     InvalidRecord,
+    /// The requested lifecycle transition is invalid for the current state.
+    InvalidLifecycleTransition,
+    /// The append-only lifecycle event ledger reached its fixed capacity.
+    LifecycleCapacityExceeded,
     /// The referenced queue record has not been approved for inventory promotion.
     NotApproved,
     /// A source observation identity already exists with different inventory metadata.
@@ -87,11 +125,13 @@ impl std::error::Error for AssetInventoryError {}
 struct InventorySnapshot {
     schema_version: u16,
     records: BTreeMap<String, AssetInventoryRecord>,
+    #[serde(default)]
+    lifecycle_events: Vec<AssetLifecycleEvent>,
 }
 
 impl Default for InventorySnapshot {
     fn default() -> Self {
-        Self { schema_version: INVENTORY_SCHEMA_VERSION, records: BTreeMap::new() }
+        Self { schema_version: INVENTORY_SCHEMA_VERSION, records: BTreeMap::new(), lifecycle_events: Vec::new() }
     }
 }
 
@@ -119,9 +159,103 @@ impl AssetInventoryStore {
         Ok(Self { snapshot, ..store })
     }
 
-    /// Return inventory records in stable asset-ID order.
+    /// Return inventory records in stable asset-ID order, with explicit changes applied.
     pub fn records(&self) -> Vec<AssetInventoryRecord> {
-        self.snapshot.records.values().cloned().collect()
+        let mut latest_assets = BTreeMap::<&str, &InventoryAsset>::new();
+        for event in &self.snapshot.lifecycle_events {
+            if let AssetLifecycleAction::Changed { asset } = &event.action {
+                latest_assets.insert(event.asset_id.as_str(), asset);
+            }
+        }
+        self.snapshot.records.values().map(|record| {
+            let mut current = record.clone();
+            if let Some(asset) = latest_assets.get(record.asset.asset_id.as_str()) {
+                current.asset = (*asset).clone();
+            }
+            current
+        }).collect()
+    }
+
+    /// Derive all lifecycle states in one bounded pass over the event ledger.
+    pub fn lifecycle_statuses(&self) -> BTreeMap<String, AssetLifecycleStatus> {
+        let mut states: BTreeMap<String, AssetLifecycleStatus> = self.snapshot.records.values()
+            .map(|record| (record.asset.asset_id.clone(), AssetLifecycleStatus::Active))
+            .collect();
+        for event in &self.snapshot.lifecycle_events {
+            match &event.action {
+                AssetLifecycleAction::Retired => { states.insert(event.asset_id.clone(), AssetLifecycleStatus::Retired); }
+                AssetLifecycleAction::Reactivated => { states.insert(event.asset_id.clone(), AssetLifecycleStatus::Active); }
+                _ => {}
+            }
+        }
+        states
+    }
+
+    /// Return the complete append-only lifecycle history in commit order.
+    pub fn lifecycle_events(&self) -> &[AssetLifecycleEvent] {
+        &self.snapshot.lifecycle_events
+    }
+
+    /// Derive the current active/retired state from retained events.
+    pub fn lifecycle_status(&self, asset_id: &str) -> Option<AssetLifecycleStatus> {
+        self.snapshot.records.values().find(|record| record.asset.asset_id == asset_id)?;
+        let mut status = AssetLifecycleStatus::Active;
+        for event in self.snapshot.lifecycle_events.iter().filter(|event| event.asset_id == asset_id) {
+            match &event.action {
+                AssetLifecycleAction::Retired => status = AssetLifecycleStatus::Retired,
+                AssetLifecycleAction::Reactivated => status = AssetLifecycleStatus::Active,
+                _ => {}
+            }
+        }
+        Some(status)
+    }
+
+    /// Append an explicit operator lifecycle decision. Existing history is never rewritten.
+    pub fn record_lifecycle_event(
+        &mut self,
+        asset_id: &str,
+        action: AssetLifecycleAction,
+        actor: &str,
+        occurred_at_unix_ms: u64,
+        rationale: &str,
+    ) -> Result<u64, AssetInventoryError> {
+        if asset_id.trim().is_empty() || asset_id.len() > MAX_ASSET_ID_BYTES
+            || asset_id.chars().any(char::is_control)
+            || actor.trim().is_empty() || actor.len() > MAX_REVIEWER_BYTES
+            || actor.chars().any(char::is_control)
+            || rationale.trim().is_empty() || rationale.len() > MAX_RATIONALE_BYTES
+            || rationale.chars().any(char::is_control) || occurred_at_unix_ms == 0
+        {
+            return Err(AssetInventoryError::InvalidRecord);
+        }
+        let current = self.records().into_iter().find(|record| record.asset.asset_id == asset_id)
+            .ok_or(AssetInventoryError::InvalidRecord)?;
+        let status = self.lifecycle_status(asset_id).ok_or(AssetInventoryError::InvalidRecord)?;
+        match &action {
+            AssetLifecycleAction::Reconfirmed if status == AssetLifecycleStatus::Active => {}
+            AssetLifecycleAction::Changed { asset } if status == AssetLifecycleStatus::Active => {
+                validate_lifecycle_asset(asset)?;
+                if asset.asset_id != current.asset.asset_id {
+                    return Err(AssetInventoryError::InvalidRecord);
+                }
+            }
+            AssetLifecycleAction::Retired if status == AssetLifecycleStatus::Active => {}
+            AssetLifecycleAction::Reactivated if status == AssetLifecycleStatus::Retired => {}
+            _ => return Err(AssetInventoryError::InvalidLifecycleTransition),
+        }
+        if self.snapshot.lifecycle_events.len() >= MAX_LIFECYCLE_EVENTS {
+            return Err(AssetInventoryError::LifecycleCapacityExceeded);
+        }
+        let sequence = u64::try_from(self.snapshot.lifecycle_events.len() + 1)
+            .map_err(|_| AssetInventoryError::LifecycleCapacityExceeded)?;
+        let event = AssetLifecycleEvent {
+            sequence, asset_id: asset_id.to_owned(), action, actor: actor.to_owned(),
+            occurred_at_unix_ms, rationale: rationale.to_owned(),
+        };
+        let mut next = self.snapshot.clone();
+        next.lifecycle_events.push(event);
+        self.commit(next)?;
+        Ok(sequence)
     }
 
     /// Import an already-approved production HTTP observation.
@@ -211,8 +345,9 @@ impl AssetInventoryStore {
         if bytes.len() as u64 > MAX_INVENTORY_BYTES {
             return Err(AssetInventoryError::SnapshotTooLarge);
         }
-        let snapshot: InventorySnapshot = serde_json::from_slice(&bytes)
+        let mut snapshot: InventorySnapshot = serde_json::from_slice(&bytes)
             .map_err(|_| AssetInventoryError::CorruptSnapshot)?;
+        if snapshot.schema_version == 1 { snapshot.schema_version = INVENTORY_SCHEMA_VERSION; }
         validate_snapshot(&snapshot)?;
         Ok(snapshot)
     }
@@ -330,6 +465,7 @@ fn identity_key(observation: &CrawlerObservation) -> String {
 fn validate_snapshot(snapshot: &InventorySnapshot) -> Result<(), AssetInventoryError> {
     if snapshot.schema_version != INVENTORY_SCHEMA_VERSION
         || snapshot.records.len() > MAX_INVENTORY_ASSETS
+        || snapshot.lifecycle_events.len() > MAX_LIFECYCLE_EVENTS
     {
         return Err(AssetInventoryError::CorruptSnapshot);
     }
@@ -342,6 +478,42 @@ fn validate_snapshot(snapshot: &InventorySnapshot) -> Result<(), AssetInventoryE
             return Err(AssetInventoryError::CorruptSnapshot);
         }
     }
+    let mut expected_sequence = 1u64;
+    let mut states = BTreeMap::<String, AssetLifecycleStatus>::new();
+    for event in &snapshot.lifecycle_events {
+        if event.sequence != expected_sequence
+            || !asset_ids.contains(event.asset_id.as_str())
+            || event.actor.trim().is_empty() || event.actor.len() > MAX_REVIEWER_BYTES
+            || event.rationale.trim().is_empty() || event.rationale.len() > MAX_RATIONALE_BYTES
+            || event.actor.chars().any(char::is_control) || event.rationale.chars().any(char::is_control)
+            || event.occurred_at_unix_ms == 0
+        {
+            return Err(AssetInventoryError::CorruptSnapshot);
+        }
+        let state = states.entry(event.asset_id.clone()).or_insert(AssetLifecycleStatus::Active);
+        match &event.action {
+            AssetLifecycleAction::Reconfirmed if *state == AssetLifecycleStatus::Active => {}
+            AssetLifecycleAction::Changed { asset } if *state == AssetLifecycleStatus::Active => {
+                validate_lifecycle_asset(asset)?;
+                if asset.asset_id != event.asset_id { return Err(AssetInventoryError::CorruptSnapshot); }
+            }
+            AssetLifecycleAction::Retired if *state == AssetLifecycleStatus::Active => *state = AssetLifecycleStatus::Retired,
+            AssetLifecycleAction::Reactivated if *state == AssetLifecycleStatus::Retired => *state = AssetLifecycleStatus::Active,
+            _ => return Err(AssetInventoryError::CorruptSnapshot),
+        }
+        expected_sequence += 1;
+    }
+    Ok(())
+}
+
+fn validate_lifecycle_asset(asset: &InventoryAsset) -> Result<(), AssetInventoryError> {
+    if asset.asset_id.trim().is_empty() || asset.asset_id.len() > MAX_ASSET_ID_BYTES
+        || asset.asset_id.chars().any(char::is_control)
+        || asset.criticality > 100 || !valid_cpe23(&asset.cpe23)
+    {
+        return Err(AssetInventoryError::InvalidRecord);
+    }
+    TargetId::new(asset.target_id.clone()).map_err(|_| AssetInventoryError::InvalidRecord)?;
     Ok(())
 }
 
@@ -493,6 +665,45 @@ mod tests {
             "cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*", 80),
             Err(AssetInventoryError::AssetIdConflict));
         drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+
+    #[test]
+    fn lifecycle_events_are_append_only_and_enforce_transitions() {
+        let path = path("lifecycle");
+        let mut store = AssetInventoryStore::open(&path).unwrap();
+        store.import_promoted(&promoted(), "asset-7",
+            "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80).unwrap();
+
+        let updated = InventoryAsset {
+            asset_id: "asset-7".into(),
+            target_id: "asset:example".into(),
+            cpe23: "cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*".into(),
+            criticality: 90,
+        };
+        assert_eq!(store.record_lifecycle_event("asset-7",
+            AssetLifecycleAction::Changed { asset: updated.clone() },
+            "operator-2", 1_800_000_001_000, "Verified updated product version"), Ok(1));
+        assert_eq!(store.records()[0].asset, updated);
+        assert_eq!(store.record_lifecycle_event("asset-7", AssetLifecycleAction::Retired,
+            "operator-2", 1_800_000_002_000, "Asset decommissioned"), Ok(2));
+        assert_eq!(store.lifecycle_status("asset-7"), Some(AssetLifecycleStatus::Retired));
+        assert_eq!(store.record_lifecycle_event("asset-7", AssetLifecycleAction::Retired,
+            "operator-2", 1_800_000_003_000, "Duplicate retirement"),
+            Err(AssetInventoryError::InvalidLifecycleTransition));
+        assert_eq!(store.record_lifecycle_event("asset-7", AssetLifecycleAction::Reactivated,
+            "operator-3", 1_800_000_004_000, "Asset returned to service"), Ok(3));
+        assert_eq!(store.lifecycle_status("asset-7"), Some(AssetLifecycleStatus::Active));
+        assert_eq!(store.lifecycle_events().len(), 3);
+        drop(store);
+
+        let reopened = AssetInventoryStore::open(&path).unwrap();
+        assert_eq!(reopened.lifecycle_events().len(), 3);
+        assert_eq!(reopened.records()[0].asset.cpe23, updated.cpe23);
+        assert_eq!(reopened.lifecycle_status("asset-7"), Some(AssetLifecycleStatus::Active));
+        drop(reopened);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(format!("{}.lock", path.display()));
     }

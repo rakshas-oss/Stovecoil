@@ -1,10 +1,10 @@
 use probe_engine::{
     run_intelligence_sync_once, AssetReview, AssetReviewDecision, CrawlerQueueError,
     CveIntelligenceClient, CyberCentreFeedClient, DurableCrawlerQueue, FeedRunOutcome,
-    AssetInventoryStore, InventoryImportOutcome,
+    AssetInventoryStore, AssetLifecycleAction, AssetLifecycleStatus, InventoryImportOutcome,
 };
 use std::{error::Error, path::PathBuf, time::Duration};
-use stovecoil_core::{build_assessment_plan, AssetMatchStatus, IntelligenceFeed, IntelligenceStore};
+use stovecoil_core::{build_assessment_plan, AssetMatchStatus, IntelligenceFeed, IntelligenceStore, InventoryAsset};
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 const DEFAULT_STORE: &str = "stovecoil-intelligence.json";
@@ -29,6 +29,8 @@ struct Config {
     decision: Option<AssetReviewDecision>,
     reviewer: Option<String>,
     rationale: Option<String>,
+    lifecycle_action: Option<String>,
+    target_id: Option<String>,
 }
 
 #[tokio::main]
@@ -63,6 +65,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
     }
     if config.command == "inventory-triage" {
         return triage_asset_inventory(&config);
+    }
+    if config.command == "inventory-lifecycle" {
+        return record_inventory_lifecycle(&config);
+    }
+    if config.command == "inventory-history" {
+        return list_inventory_history(&config.inventory);
     }
 
     let (store, snapshot) = IntelligenceStore::open(&config.store)?;
@@ -191,11 +199,13 @@ async fn run_cycle(
 fn list_asset_inventory(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
     let inventory = AssetInventoryStore::open(path)?;
     let records = inventory.records();
+    let statuses = inventory.lifecycle_statuses();
     println!("Asset inventory: {} retained record(s)", records.len());
     for record in records {
+        let status = statuses.get(&record.asset.asset_id).copied().unwrap_or(AssetLifecycleStatus::Active);
         println!(
-            "asset={:?} target={:?} cpe23={:?} criticality={} source={:?} instance={:?} observation={:?}",
-            record.asset.asset_id, record.asset.target_id, record.asset.cpe23,
+            "asset={:?} lifecycle={:?} target={:?} cpe23={:?} criticality={} source={:?} instance={:?} observation={:?}",
+            record.asset.asset_id, status, record.asset.target_id, record.asset.cpe23,
             record.asset.criticality, record.provenance.observation.source,
             record.provenance.observation.source_instance,
             record.provenance.observation.observation_id,
@@ -225,9 +235,59 @@ fn import_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+
+fn record_inventory_lifecycle(config: &Config) -> Result<(), Box<dyn Error>> {
+    let asset_id = config.asset_id.as_deref().ok_or_else(|| input_error("inventory-lifecycle requires --asset-id"))?;
+    let actor = config.reviewer.as_deref().ok_or_else(|| input_error("inventory-lifecycle requires --reviewer"))?;
+    let rationale = config.rationale.as_deref().ok_or_else(|| input_error("inventory-lifecycle requires --rationale"))?;
+    let action_name = config.lifecycle_action.as_deref().ok_or_else(|| input_error("inventory-lifecycle requires --action"))?;
+    let occurred_at = u64::try_from(OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000)
+        .map_err(|_| input_error("system clock is before the Unix epoch"))?;
+    let mut inventory = AssetInventoryStore::open(&config.inventory)?;
+    let action = match action_name {
+        "reconfirm" => AssetLifecycleAction::Reconfirmed,
+        "retire" => AssetLifecycleAction::Retired,
+        "reactivate" => AssetLifecycleAction::Reactivated,
+        "change" => {
+            let current = inventory.records().into_iter()
+                .find(|record| record.asset.asset_id == asset_id)
+                .ok_or_else(|| input_error("asset ID is not present in inventory"))?;
+            let cpe23 = config.cpe23.as_deref().ok_or_else(|| input_error("change requires --cpe23"))?;
+            let criticality = config.criticality.ok_or_else(|| input_error("change requires --criticality 0..100"))?;
+            let target_id = config.target_id.as_deref().unwrap_or(&current.asset.target_id);
+            AssetLifecycleAction::Changed { asset: InventoryAsset {
+                asset_id: current.asset.asset_id,
+                target_id: target_id.to_owned(),
+                cpe23: cpe23.to_owned(),
+                criticality,
+            }}
+        }
+        _ => return Err(input_error("--action must be reconfirm, change, retire, or reactivate").into()),
+    };
+    let sequence = inventory.record_lifecycle_event(asset_id, action, actor, occurred_at, rationale)?;
+    println!("Recorded inventory lifecycle event #{sequence} for {asset_id:?}.");
+    println!("The event is append-only. Retirement does not delete the asset or its provenance; no authorization or assessment is created.");
+    Ok(())
+}
+
+fn list_inventory_history(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
+    let inventory = AssetInventoryStore::open(path)?;
+    println!("Inventory lifecycle history: {} event(s)", inventory.lifecycle_events().len());
+    for event in inventory.lifecycle_events() {
+        println!("#{:06} asset={:?} action={:?} actor={:?} at={} rationale={:?}",
+            event.sequence, event.asset_id, event.action, event.actor,
+            event.occurred_at_unix_ms, event.rationale);
+    }
+    println!("History is append-only; no authorization or assessment is created.");
+    Ok(())
+}
+
 fn triage_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
     let inventory = AssetInventoryStore::open(&config.inventory)?;
-    let assets: Vec<_> = inventory.records().into_iter().map(|record| record.asset).collect();
+    let statuses = inventory.lifecycle_statuses();
+    let assets: Vec<_> = inventory.records().into_iter()
+        .filter(|record| statuses.get(&record.asset.asset_id) == Some(&AssetLifecycleStatus::Active))
+        .map(|record| record.asset).collect();
     let (_store, intelligence) = IntelligenceStore::open(&config.store)?;
     let records: Vec<_> = intelligence.cve_records.values().cloned().collect();
     let pair_count = assets.len().checked_mul(records.len())
@@ -260,7 +320,7 @@ fn triage_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
 fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let command = args.next().unwrap_or_else(|| "help".to_owned());
-    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync" | "crawler-list" | "crawler-review" | "inventory-list" | "inventory-import" | "inventory-triage") {
+    if !matches!(command.as_str(), "help" | "--help" | "-h" | "demo" | "sync-once" | "sync" | "crawler-list" | "crawler-review" | "inventory-list" | "inventory-import" | "inventory-triage" | "inventory-lifecycle" | "inventory-history") {
         return Err(Box::new(input_error(format!("unknown command: {command}"))));
     }
 
@@ -276,6 +336,8 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
     let mut decision = None;
     let mut reviewer = None;
     let mut rationale = None;
+    let mut lifecycle_action = None;
+    let mut target_id = None;
 
     while let Some(argument) = args.next() {
         match argument.as_str() {
@@ -308,6 +370,8 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
             }
             "--reviewer" => reviewer = Some(args.next().ok_or_else(|| input_error("--reviewer requires an operator identifier"))?),
             "--rationale" => rationale = Some(args.next().ok_or_else(|| input_error("--rationale requires text"))?),
+            "--action" => lifecycle_action = Some(args.next().ok_or_else(|| input_error("--action requires a lifecycle action"))?),
+            "--target-id" => target_id = Some(args.next().ok_or_else(|| input_error("--target-id requires an asset target identifier"))?),
             _ => return Err(Box::new(input_error(format!("unknown argument: {argument}")))),
         }
     }
@@ -335,6 +399,8 @@ fn parse_args() -> Result<Config, Box<dyn Error>> {
         decision,
         reviewer,
         rationale,
+        lifecycle_action,
+        target_id,
     })
 }
 
@@ -353,7 +419,9 @@ fn print_help() {
     println!("  crawler-review [options]                 Record one operator review decision");
     println!("  inventory-import [options]               Import one approved production HTTP observation");
     println!("  inventory-list [--inventory PATH]        List durable operator-curated inventory");
-    println!("  inventory-triage [options]               Correlate inventory with stored CVE intelligence");
+    println!("  inventory-triage [options]               Correlate active inventory with stored CVE intelligence");
+    println!("  inventory-lifecycle [options]             Append an operator lifecycle decision");
+    println!("  inventory-history [--inventory PATH]     Show retained lifecycle event history");
     println!();
     println!("Inventory options:");
     println!("  --inventory PATH                         Inventory snapshot (default: {DEFAULT_INVENTORY})");
@@ -361,7 +429,9 @@ fn print_help() {
     println!("  --sequence N                             Approved queue sequence to import");
     println!("  --asset-id ID                            Stable operator-assigned inventory ID");
     println!("  --cpe23 CPE                              Operator-verified CPE 2.3 product identity");
-    println!("  --criticality 0..100                     Operator-assigned business criticality");
+    println!("  --criticality 0..100                     Operator-assigned business criticality (also used by lifecycle change)");
+    println!("  --action reconfirm|change|retire|reactivate  Lifecycle action for inventory-lifecycle");
+    println!("  --target-id ID                           Optional replacement target for lifecycle change");
     println!("  --store PATH                             Intelligence snapshot (default: {DEFAULT_STORE}); used by inventory-triage");
     println!();
     println!("Crawler review options:");

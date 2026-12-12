@@ -52,7 +52,44 @@ List the durable inventory:
 cargo run -p stovecoil-cli -- inventory-list --inventory ./state/inventory.json
 ```
 
-Correlate inventory against the local intelligence snapshot:
+Record an explicit lifecycle decision. Supported actions are `reconfirm`, `change`, `retire`, and `reactivate`. A change requires a complete, operator-verified CPE and criticality; target identity can be updated explicitly:
+
+```sh
+cargo run -p stovecoil-cli -- inventory-lifecycle \
+  --inventory ./state/inventory.json \
+  --asset-id edge-service-12 \
+  --action change \
+  --cpe23 'cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*' \
+  --criticality 90 \
+  --reviewer operator-1 \
+  --rationale "Verified installed version and business impact"
+```
+
+Retire or reactivate an asset without deleting its record:
+
+```sh
+cargo run -p stovecoil-cli -- inventory-lifecycle \
+  --inventory ./state/inventory.json \
+  --asset-id edge-service-12 \
+  --action retire \
+  --reviewer operator-1 \
+  --rationale "Service decommission confirmed"
+
+cargo run -p stovecoil-cli -- inventory-lifecycle \
+  --inventory ./state/inventory.json \
+  --asset-id edge-service-12 \
+  --action reactivate \
+  --reviewer operator-1 \
+  --rationale "Service returned under approved ownership"
+```
+
+Inspect the complete append-only history:
+
+```sh
+cargo run -p stovecoil-cli -- inventory-history --inventory ./state/inventory.json
+```
+
+Correlate active inventory against the local intelligence snapshot:
 
 ```sh
 cargo run -p stovecoil-cli -- inventory-triage \
@@ -64,10 +101,15 @@ cargo run -p stovecoil-cli -- inventory-triage \
 
 - The inventory is a local, single-host JSON snapshot with an exclusive OS advisory writer lock.
 - Snapshot writes use a synced sibling temporary file, atomic rename, and parent-directory sync on Unix.
-- The snapshot is bounded to 64 MiB and 100,000 asset records; capacity is reject-at-limit, not silent eviction.
+- The version-2 snapshot is bounded to 64 MiB, 100,000 asset records, and 500,000 lifecycle events; capacity is reject-at-limit, not silent eviction. Version-1 snapshots are accepted and upgraded in memory, then written as version 2 on the next commit.
 - Stable source identity is based on the production crawler instance and observation ID. Re-importing identical data is idempotent; conflicting metadata for the same source identity is rejected.
 - Asset IDs are operator-assigned and unique within the inventory.
 - Original crawler observation and review provenance are retained with the normalized asset.
+- Lifecycle events are append-only, globally sequenced within the inventory, and retain actor, timestamp, and required rationale.
+- Changes replace only the current projected asset fields; the original discovery record and all prior lifecycle events remain intact. Asset IDs cannot be changed or reused.
+- Retirement is an explicit state transition, not deletion. Retired assets remain visible in inventory and history but are excluded from CVE triage. Reactivation requires a separate operator event.
+- Reconfirmation and changes are allowed only while active; retirement only from active; reactivation only from retired. Invalid transitions fail closed.
+- Lifecycle event count is bounded to 500,000. Projection of current metadata and lifecycle status uses linear passes over retained records/events.
 - CPE 2.3 and criticality are supplied by the operator. StoveCoil does not infer installed product versions from crawler summaries or free text.
 - The importer performs bounded CPE envelope validation; it is not a substitute for full NISTIR 7696 conformance qualification.
 - No automatic deletion, age-based compaction, off-host replication, encryption, or tamper-evident signing is implemented.
@@ -87,4 +129,4 @@ Triage is read-only. It does not resolve DNS, contact an asset, create a network
 
 ## Current limitations
 
-The inventory is intentionally conservative and operator-curated. It does not yet provide multi-host transactions, asset lifecycle history, merge/retirement workflows, automatic product/version extraction, continuous asset synchronization, or signed inventory attestations. Those should be added only with explicit identity, provenance, and retention semantics.
+The inventory is intentionally conservative and operator-curated. It does not yet provide multi-host transactions, merge workflows, automatic product/version extraction, continuous asset synchronization, signed inventory attestations, or tamper-evident event signing. Lifecycle history is append-only within the local snapshot, but it is not cryptographically tamper-evident or independently replicated.
