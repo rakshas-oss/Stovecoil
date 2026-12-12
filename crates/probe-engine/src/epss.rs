@@ -159,11 +159,7 @@ impl EpssSnapshot {
     }
 
     /// Classify source-data age against an operator-supplied date and maximum age.
-    pub fn freshness(
-        &self,
-        today: &str,
-        max_age_days: u32,
-    ) -> Result<EpssFreshness, EpssError> {
+    pub fn freshness(&self, today: &str, max_age_days: u32) -> Result<EpssFreshness, EpssError> {
         validate_date(today)?;
         let age = days_from_date(today)
             .checked_sub(days_from_date(&self.source_date))
@@ -241,7 +237,8 @@ impl EpssStore {
             .truncate(false)
             .open(format!("{}.lock", path.display()))
             .map_err(|_| EpssError::Io)?;
-        lock.try_lock_exclusive().map_err(|_| EpssError::StoreLocked)?;
+        lock.try_lock_exclusive()
+            .map_err(|_| EpssError::StoreLocked)?;
         Ok(Self { path, _lock: lock })
     }
 
@@ -343,7 +340,7 @@ fn validate_snapshot(snapshot: &EpssSnapshot) -> Result<(), EpssError> {
     }
     validate_date(&snapshot.source_date)?;
     validate_timestamp(&snapshot.fetched_at)?;
-    if snapshot.source_date > snapshot.fetched_at[..10] {
+    if snapshot.source_date.as_str() > &snapshot.fetched_at[..10] {
         return Err(EpssError::CorruptSnapshot);
     }
     for (key, value) in &snapshot.records {
@@ -447,9 +444,7 @@ fn validate_timestamp(value: &str) -> Result<(), EpssError> {
     if bytes.len() > 20
         && (bytes[19] != b'.'
             || bytes.len() == 21
-            || !bytes[20..bytes.len() - 1]
-                .iter()
-                .all(u8::is_ascii_digit))
+            || !bytes[20..bytes.len() - 1].iter().all(u8::is_ascii_digit))
     {
         return Err(EpssError::InvalidTimestamp);
     }
@@ -465,8 +460,7 @@ fn days_from_date(value: &str) -> i64 {
     let year_of_era = year - era * 400;
     let adjusted_month = month + if month > 2 { -3 } else { 9 };
     let day_of_year = (153 * adjusted_month + 2) / 5 + day - 1;
-    let day_of_era =
-        year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
     era * 146_097 + day_of_era - 719_468
 }
 
@@ -478,8 +472,7 @@ mod tests {
 
     #[test]
     fn parses_and_preserves_epss_signals() {
-        let snapshot =
-            parse_epss_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z").unwrap();
+        let snapshot = parse_epss_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z").unwrap();
         assert_eq!(snapshot.get("CVE-2026-12345").unwrap().score, 0.75);
         assert_eq!(
             snapshot.freshness("2026-12-11", 7).unwrap(),
@@ -592,7 +585,9 @@ mod tests {
             let store = EpssStore::open(&path).unwrap();
             assert_eq!(store.load().unwrap(), None);
             assert_eq!(
-                store.import_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z").unwrap(),
+                store
+                    .import_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z")
+                    .unwrap(),
                 2
             );
             let committed = store.load().unwrap().unwrap();
@@ -600,7 +595,9 @@ mod tests {
 
             let invalid = "cve,epss,percentile\nCVE-2026-12345,1.5,0.5";
             assert_eq!(
-                store.import_csv(invalid, "2026-12-10", "2026-12-11T12:00:00Z").unwrap_err(),
+                store
+                    .import_csv(invalid, "2026-12-10", "2026-12-11T12:00:00Z")
+                    .unwrap_err(),
                 EpssError::InvalidScore
             );
             assert_eq!(store.load().unwrap().unwrap(), committed);
@@ -613,7 +610,10 @@ mod tests {
         let (path, directory) = test_store_path("writer-lock");
         {
             let store = EpssStore::open(&path).unwrap();
-            assert!(matches!(EpssStore::open(&path), Err(EpssError::StoreLocked)));
+            assert!(matches!(
+                EpssStore::open(&path),
+                Err(EpssError::StoreLocked)
+            ));
             drop(store);
             let second_writer = EpssStore::open(&path).unwrap();
             assert!(second_writer.load().unwrap().is_none());
