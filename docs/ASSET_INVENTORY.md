@@ -130,3 +130,9 @@ Triage is read-only. It does not resolve DNS, contact an asset, create a network
 ## Current limitations
 
 The inventory is intentionally conservative and operator-curated. It does not yet provide multi-host transactions, merge workflows, automatic product/version extraction, continuous asset synchronization, signed inventory attestations, or tamper-evident event signing. Lifecycle history is append-only within the local snapshot, but it is not cryptographically tamper-evident or independently replicated.
+
+## Release status: v0.1.0
+
+The v0.1.0 release includes the local durable inventory, exclusive writer locking, bounded atomic snapshots, production-HTTP-only reviewed import, explicit operator-supplied CPE 2.3 and criticality, stable source-identity deduplication, and append-only reconfirm/change/retire/reactivate lifecycle events. Inventory schema v2 reads v1 snapshots and upgrades on the next write.
+
+The inventory remains a single-host operator-curated store. It is not a distributed database or tamper-evident ledger; backups, replication, filesystem durability qualification, asset merge workflows, and signed attestations remain outside this release.
