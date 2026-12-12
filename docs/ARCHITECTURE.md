@@ -7,8 +7,8 @@ Stovecoil is an authorization-controlled security assessment platform. It owns p
 | Component | Owns | Must not own |
 |---|---|---|
 | Stovecoil Core | Target and authorization policy types, CPE/CVE correlation, inventory asset model, intelligence records and snapshots | OS scheduling, crawler execution, native protocol stacks |
-| Probe Engine | Bounded crawler intake, durable crawler queue, reviewed promotion, durable asset inventory, intelligence synchronization, bounded probe transport and assessment lifecycle | Arbitrary shell execution, unscoped network access, implicit authorization |
-| Stovecoil CLI | Explicit operator commands for synchronization, crawler review, inventory import/list/triage, simulation | Background discovery, hidden authorization, autonomous target expansion |
+| Probe Engine | Bounded crawler intake, durable crawler queue, reviewed promotion, durable asset inventory and append-only asset lifecycle ledger, intelligence synchronization, bounded probe transport and assessment lifecycle | Arbitrary shell execution, unscoped network access, implicit authorization |
+| Stovecoil CLI | Explicit operator commands for synchronization, crawler review, inventory import/list/triage/lifecycle/history, simulation | Background discovery, hidden authorization, autonomous target expansion |
 | Production HTTP/WASM crawler | Production network asset collection and source-side observation generation | Stovecoil authorization or review decisions |
 | YuKKi-OS | NUMA-aware distributed placement, worker lifecycle, system resource scheduling | Stovecoil vulnerability decisions or target authorization |
 | Chaos Crawler | Controlled adversarial data generation and reproducible scenario execution | Production asset promotion |
@@ -23,9 +23,10 @@ Adapters and intake contracts are boundary mechanisms. Crawler hot paths remain 
 3. An operator reviews eligible production HTTP asset/service/endpoint candidates. NUMA telemetry and Chaos observations cannot be promoted.
 4. An explicit inventory-import command requires an already-approved queue record plus operator-supplied asset ID, CPE 2.3 identity, and criticality.
 5. The durable inventory retains the original observation, queue sequence, reviewer, timestamp, and rationale.
-6. Inventory triage compares stored CPE data with the local NVD/CISA KEV/Canadian Cyber Centre intelligence snapshot and reports affected, indeterminate, or not-affected outcomes.
-7. If an operator chooses to assess a target, that is a separate workflow requiring an independently supplied authorization manifest, exact request scope, pinned addresses, bounded resource policy, and cancellation controls.
-8. Assessment evidence, receipts, attempts, and lifecycle events are retained separately from crawler observations and vulnerability intelligence.
+6. Explicit operator lifecycle events append reconfirmation, verified metadata changes, retirement, or reactivation. Current metadata and active/retired state are projections of the original record plus the retained event sequence; retired assets remain stored and are excluded from active triage.
+7. Inventory triage compares stored CPE data with the local NVD/CISA KEV/Canadian Cyber Centre intelligence snapshot and reports affected, indeterminate, or not-affected outcomes.
+8. If an operator chooses to assess a target, that is a separate workflow requiring an independently supplied authorization manifest, exact request scope, pinned addresses, bounded resource policy, and cancellation controls.
+9. Assessment evidence, receipts, attempts, and lifecycle events are retained separately from crawler observations and vulnerability intelligence.
 
 ## Authorization invariant
 
@@ -38,7 +39,8 @@ Only the separately authorized assessment path can initiate live network activit
 - Crawler queue, asset inventory, intelligence snapshot, and assessment lifecycle store are separate local single-host stores.
 - Each store uses bounded snapshots and an exclusive advisory writer lock.
 - Snapshot publication uses a synced staging file and atomic rename; Unix parent-directory synchronization is used where implemented.
-- The asset inventory is bounded to 64 MiB and 100,000 records. It rejects capacity overflow and conflicting source identities rather than silently evicting or rewriting data.
+- The asset inventory is bounded to 64 MiB, 100,000 base records, and 500,000 append-only lifecycle events. It rejects capacity overflow and conflicting source identities rather than silently evicting or rewriting data.
+- Inventory schema version 2 retains version-1 read compatibility. Lifecycle transitions are validated during snapshot load; event sequence gaps, invalid state transitions, unknown assets, and malformed event metadata fail closed.
 - Current stores are not distributed databases, tamper-proof audit services, encrypted backups, or power-loss-qualified storage on every supported filesystem.
 - No age-only retention or automatic compaction is permitted. Retention policy must preserve review, provenance, identity, and audit semantics.
 
@@ -48,4 +50,4 @@ Interoperability work belongs at process and subsystem boundaries. It must not i
 
 ## Current limitations
 
-The inventory is local and operator-curated. Product/version extraction from free text, multi-host inventory coordination, signed inventory attestations, lifecycle retirement/merge workflows, full CPE conformance qualification, and off-host replication remain future work. Independent security review and deployment-specific durability qualification remain outstanding before production live assessment.
+The inventory is local and operator-curated. Product/version extraction from free text, multi-host inventory coordination, signed inventory attestations, lifecycle merge workflows and tamper-evident lifecycle signing, full CPE conformance qualification, and off-host replication remain future work. Independent security review and deployment-specific durability qualification remain outstanding before production live assessment.
