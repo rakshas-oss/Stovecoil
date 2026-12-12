@@ -51,3 +51,9 @@ Interoperability work belongs at process and subsystem boundaries. It must not i
 ## Current limitations
 
 The inventory is local and operator-curated. Product/version extraction from free text, multi-host inventory coordination, signed inventory attestations, lifecycle merge workflows and tamper-evident lifecycle signing, full CPE conformance qualification, and off-host replication remain future work. Independent security review and deployment-specific durability qualification remain outstanding before production live assessment.
+
+## Release baseline: v0.1.0
+
+This document describes the architecture shipped in the [v0.1.0 release](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0). The release includes the bounded three-source crawler intake, durable local crawler queue, operator-reviewed production-HTTP promotion, durable operator-curated inventory with append-only lifecycle events, NVD/CISA KEV/Canadian Cyber Centre intelligence, EPSS sidecar ingestion and ranking, and the bounded authorization-first live HTTP assessment foundation.
+
+The release CI matrix passed formatting/lint checks and the complete workspace test suite on Ubuntu and Windows. This validates the repository's automated gates; it is not an independent security audit, filesystem qualification, or production certification. Live assessment remains non-production-ready pending independent security review and deployment qualification.
