@@ -34,7 +34,7 @@
 - [x] Read-only inventory/CVE triage using conservative CPE matching and stored intelligence records; no network activity or authorization side effects.
 - [x] Append-only operator asset lifecycle ledger for reconfirmation, explicit metadata change, retirement, and reactivation; retain provenance and exclude retired assets from active triage.
 - [x] Version-2 bounded inventory snapshots with version-1 read compatibility, lifecycle transition validation, and bounded one-pass state projection.
-- [ ] EPSS ingestion and freshness-aware intelligence ranking.
+- [x] Bounded FIRST EPSS CSV ingestion with provenance-preserving sidecar snapshots, explicit source/retrieval dates, freshness evaluation, and explainable inventory review ranking.
 - [ ] Signed assessment approval manifests and expiry.
 - [ ] Test catalogue schema review and provenance format.
 - [x] Versioned live-probe receipts bound to an authorization SHA-256 fingerprint, with validation of scope, identity, timestamps, response bounds and pinned candidate addresses.
