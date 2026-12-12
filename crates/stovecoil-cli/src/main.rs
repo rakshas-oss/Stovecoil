@@ -12,6 +12,7 @@ const DEFAULT_QUEUE: &str = "stovecoil-crawler-queue.json";
 const DEFAULT_INVENTORY: &str = "stovecoil-inventory.json";
 const DEFAULT_INTERVAL_SECONDS: u64 = 3_600;
 const MIN_INTERVAL_SECONDS: u64 = 60;
+const MAX_INVENTORY_TRIAGE_PAIRS: usize = 1_000_000;
 
 #[derive(Debug)]
 struct Config {
@@ -229,6 +230,13 @@ fn triage_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
     let assets: Vec<_> = inventory.records().into_iter().map(|record| record.asset).collect();
     let (_store, intelligence) = IntelligenceStore::open(&config.store)?;
     let records: Vec<_> = intelligence.cve_records.values().cloned().collect();
+    let pair_count = assets.len().checked_mul(records.len())
+        .ok_or_else(|| input_error("inventory triage pair count overflowed"))?;
+    if pair_count > MAX_INVENTORY_TRIAGE_PAIRS {
+        return Err(input_error(format!(
+            "inventory triage would evaluate {pair_count} asset/CVE pairs; limit is {MAX_INVENTORY_TRIAGE_PAIRS}"
+        )).into());
+    }
     let plan = build_assessment_plan("operator-inventory-triage", &records, &assets, &[]);
     println!(
         "Inventory triage: {} asset(s), {} CVE record(s), {} correlation(s)",
