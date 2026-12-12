@@ -215,11 +215,8 @@ fn import_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
     let cpe23 = config.cpe23.as_deref().ok_or_else(|| input_error("inventory-import requires --cpe23"))?;
     let criticality = config.criticality.ok_or_else(|| input_error("inventory-import requires --criticality 0..100"))?;
     let queue = DurableCrawlerQueue::open(&config.queue)?;
-    let promoted = queue.promoted_assets().into_iter()
-        .find(|asset| asset.queue_sequence == sequence)
-        .ok_or_else(|| input_error("sequence is not an approved, promotable production HTTP observation"))?;
     let mut inventory = AssetInventoryStore::open(&config.inventory)?;
-    match inventory.import_approved(&promoted, asset_id, cpe23, criticality)? {
+    match inventory.import_approved(&queue, sequence, asset_id, cpe23, criticality)? {
         InventoryImportOutcome::Imported => println!("Imported approved observation #{sequence} as inventory asset {asset_id:?}."),
         InventoryImportOutcome::AlreadyPresent => println!("Observation #{sequence} is already present with identical inventory metadata."),
     }
