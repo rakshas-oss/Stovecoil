@@ -351,7 +351,9 @@ impl std::error::Error for IntelligenceStoreError {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{process::Command, time::{SystemTime, UNIX_EPOCH}};
+    #[cfg(unix)]
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn path() -> PathBuf {
         let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
@@ -536,6 +538,7 @@ mod tests {
         assert!(!path.exists());
     }
 
+    #[cfg(unix)]
     #[test]
     fn lock_probe_child_process() {
         let Ok(path) = std::env::var("STOVECOIL_INTELLIGENCE_LOCK_PROBE") else {
@@ -547,6 +550,7 @@ mod tests {
         ));
     }
 
+    #[cfg(unix)]
     #[test]
     fn rejects_a_second_writer_until_the_first_store_is_dropped() {
         let path = path();
