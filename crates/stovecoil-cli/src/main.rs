@@ -199,9 +199,10 @@ async fn run_cycle(
 fn list_asset_inventory(path: &std::path::Path) -> Result<(), Box<dyn Error>> {
     let inventory = AssetInventoryStore::open(path)?;
     let records = inventory.records();
+    let statuses = inventory.lifecycle_statuses();
     println!("Asset inventory: {} retained record(s)", records.len());
     for record in records {
-        let status = inventory.lifecycle_status(&record.asset.asset_id).unwrap_or(AssetLifecycleStatus::Active);
+        let status = statuses.get(&record.asset.asset_id).copied().unwrap_or(AssetLifecycleStatus::Active);
         println!(
             "asset={:?} lifecycle={:?} target={:?} cpe23={:?} criticality={} source={:?} instance={:?} observation={:?}",
             record.asset.asset_id, status, record.asset.target_id, record.asset.cpe23,
@@ -283,8 +284,9 @@ fn list_inventory_history(path: &std::path::Path) -> Result<(), Box<dyn Error>> 
 
 fn triage_asset_inventory(config: &Config) -> Result<(), Box<dyn Error>> {
     let inventory = AssetInventoryStore::open(&config.inventory)?;
+    let statuses = inventory.lifecycle_statuses();
     let assets: Vec<_> = inventory.records().into_iter()
-        .filter(|record| inventory.lifecycle_status(&record.asset.asset_id) == Some(AssetLifecycleStatus::Active))
+        .filter(|record| statuses.get(&record.asset.asset_id) == Some(&AssetLifecycleStatus::Active))
         .map(|record| record.asset).collect();
     let (_store, intelligence) = IntelligenceStore::open(&config.store)?;
     let records: Vec<_> = intelligence.cve_records.values().cloned().collect();
