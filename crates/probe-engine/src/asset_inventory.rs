@@ -1,5 +1,5 @@
 //! Durable operator-curated asset inventory derived only from approved crawler observations.
-use crate::{CrawlerObservation, CrawlerObservationKind, CrawlerSource, PromotedAsset};
+use crate::{CrawlerObservation, CrawlerObservationKind, CrawlerSource, DurableCrawlerQueue, PromotedAsset};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -127,6 +127,20 @@ impl AssetInventoryStore {
     /// CPE and criticality are supplied by the operator; they are never inferred from
     /// crawler free text. The import is idempotent for an identical source identity.
     pub fn import_approved(
+        &mut self,
+        queue: &DurableCrawlerQueue,
+        queue_sequence: u64,
+        asset_id: &str,
+        cpe23: &str,
+        criticality: u8,
+    ) -> Result<InventoryImportOutcome, AssetInventoryError> {
+        let promoted = queue.promoted_assets().into_iter()
+            .find(|asset| asset.queue_sequence == queue_sequence)
+            .ok_or(AssetInventoryError::InvalidRecord)?;
+        self.import_promoted(&promoted, asset_id, cpe23, criticality)
+    }
+
+    fn import_promoted(
         &mut self,
         promoted: &PromotedAsset,
         asset_id: &str,
@@ -382,7 +396,7 @@ mod tests {
         let path = path("recovery");
         {
             let mut store = AssetInventoryStore::open(&path).unwrap();
-            assert_eq!(store.import_approved(&promoted(), "asset-7",
+            assert_eq!(store.import_promoted(&promoted(), "asset-7",
                 "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80),
                 Ok(InventoryImportOutcome::Imported));
             assert_eq!(store.records().len(), 1);
@@ -406,11 +420,11 @@ mod tests {
         let mut store = AssetInventoryStore::open(&path).unwrap();
         let approved = promoted();
         let cpe = "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*";
-        assert_eq!(store.import_approved(&approved, "asset-7", cpe, 80),
+        assert_eq!(store.import_promoted(&approved, "asset-7", cpe, 80),
             Ok(InventoryImportOutcome::Imported));
         assert_eq!(store.import_approved(&approved, "asset-7", cpe, 80),
             Ok(InventoryImportOutcome::AlreadyPresent));
-        assert_eq!(store.import_approved(&approved, "asset-7", cpe, 90),
+        assert_eq!(store.import_promoted(&approved, "asset-7", cpe, 90),
             Err(AssetInventoryError::IdentityConflict));
         drop(store);
         let _ = fs::remove_file(&path);
@@ -422,15 +436,15 @@ mod tests {
         let path = path("validation");
         let mut store = AssetInventoryStore::open(&path).unwrap();
         let approved = promoted();
-        assert_eq!(store.import_approved(&approved, "asset-7", "not-a-cpe", 80),
+        assert_eq!(store.import_promoted(&approved, "asset-7", "not-a-cpe", 80),
             Err(AssetInventoryError::InvalidRecord));
-        assert_eq!(store.import_approved(&approved, "asset-7",
+        assert_eq!(store.import_promoted(&approved, "asset-7",
             "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80),
             Ok(InventoryImportOutcome::Imported));
         let mut other = promoted();
         other.observation.observation_id = "obs-8".into();
         other.queue_sequence = 8;
-        assert_eq!(store.import_approved(&other, "asset-7",
+        assert_eq!(store.import_promoted(&other, "asset-7",
             "cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*", 80),
             Err(AssetInventoryError::AssetIdConflict));
         drop(store);
