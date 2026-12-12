@@ -48,6 +48,9 @@ pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, Int
 mod intelligence_scheduler;
 pub use intelligence_scheduler::{run_intelligence_sync_once, FeedRunOutcome, IntelligenceSyncReport};
 
+mod epss;
+pub use epss::{epss_review_order_score, parse_epss_csv, EpssError, EpssFreshness, EpssRecord, EpssRiskSignals, EpssSnapshot, EpssStore};
+
 use stovecoil_core::{AuthorizationScope, Evidence, PolicyError, TargetId};
 
 /// A deterministic test that can run only against an in-process synthetic fixture.
