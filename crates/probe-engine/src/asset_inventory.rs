@@ -182,7 +182,7 @@ impl AssetInventoryStore {
         self.snapshot.records.values().find(|record| record.asset.asset_id == asset_id)?;
         let mut status = AssetLifecycleStatus::Active;
         for event in self.snapshot.lifecycle_events.iter().filter(|event| event.asset_id == asset_id) {
-            match event.action {
+            match &event.action {
                 AssetLifecycleAction::Retired => status = AssetLifecycleStatus::Retired,
                 AssetLifecycleAction::Reactivated => status = AssetLifecycleStatus::Active,
                 _ => {}
@@ -645,6 +645,45 @@ mod tests {
             "cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*", 80),
             Err(AssetInventoryError::AssetIdConflict));
         drop(store);
+        let _ = fs::remove_file(&path);
+        let _ = fs::remove_file(format!("{}.lock", path.display()));
+    }
+
+
+    #[test]
+    fn lifecycle_events_are_append_only_and_enforce_transitions() {
+        let path = path("lifecycle");
+        let mut store = AssetInventoryStore::open(&path).unwrap();
+        store.import_promoted(&promoted(), "asset-7",
+            "cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", 80).unwrap();
+
+        let updated = InventoryAsset {
+            asset_id: "asset-7".into(),
+            target_id: "asset:example".into(),
+            cpe23: "cpe:2.3:a:vendor:product:1.2.4:*:*:*:*:*:*:*".into(),
+            criticality: 90,
+        };
+        assert_eq!(store.record_lifecycle_event("asset-7",
+            AssetLifecycleAction::Changed { asset: updated.clone() },
+            "operator-2", 1_800_000_001_000, "Verified updated product version"), Ok(1));
+        assert_eq!(store.records()[0].asset, updated);
+        assert_eq!(store.record_lifecycle_event("asset-7", AssetLifecycleAction::Retired,
+            "operator-2", 1_800_000_002_000, "Asset decommissioned"), Ok(2));
+        assert_eq!(store.lifecycle_status("asset-7"), Some(AssetLifecycleStatus::Retired));
+        assert_eq!(store.record_lifecycle_event("asset-7", AssetLifecycleAction::Retired,
+            "operator-2", 1_800_000_003_000, "Duplicate retirement"),
+            Err(AssetInventoryError::InvalidLifecycleTransition));
+        assert_eq!(store.record_lifecycle_event("asset-7", AssetLifecycleAction::Reactivated,
+            "operator-3", 1_800_000_004_000, "Asset returned to service"), Ok(3));
+        assert_eq!(store.lifecycle_status("asset-7"), Some(AssetLifecycleStatus::Active));
+        assert_eq!(store.lifecycle_events().len(), 3);
+        drop(store);
+
+        let reopened = AssetInventoryStore::open(&path).unwrap();
+        assert_eq!(reopened.lifecycle_events().len(), 3);
+        assert_eq!(reopened.records()[0].asset.cpe23, updated.cpe23);
+        assert_eq!(reopened.lifecycle_status("asset-7"), Some(AssetLifecycleStatus::Active));
+        drop(reopened);
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(format!("{}.lock", path.display()));
     }
