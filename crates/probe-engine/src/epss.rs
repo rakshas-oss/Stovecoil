@@ -574,4 +574,68 @@ mod tests {
             .is_err()
         );
     }
+
+    fn test_store_path(label: &str) -> (PathBuf, PathBuf) {
+        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let directory = std::env::temp_dir().join(format!(
+            "stovecoil-epss-{label}-{}-{sequence}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&directory).unwrap();
+        (directory.join("snapshot.json"), directory)
+    }
+
+    #[test]
+    fn store_round_trips_snapshot_and_rejects_invalid_import_without_replacing_it() {
+        let (path, directory) = test_store_path("round-trip");
+        {
+            let store = EpssStore::open(&path).unwrap();
+            assert_eq!(store.load().unwrap(), None);
+            assert_eq!(
+                store.import_csv(CSV, "2026-12-10", "2026-12-11T12:00:00Z").unwrap(),
+                2
+            );
+            let committed = store.load().unwrap().unwrap();
+            assert_eq!(committed.get("CVE-2026-12345").unwrap().score, 0.75);
+
+            let invalid = "cve,epss,percentile\nCVE-2026-12345,1.5,0.5";
+            assert_eq!(
+                store.import_csv(invalid, "2026-12-10", "2026-12-11T12:00:00Z").unwrap_err(),
+                EpssError::InvalidScore
+            );
+            assert_eq!(store.load().unwrap().unwrap(), committed);
+        }
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn store_rejects_a_second_writer_until_the_first_writer_is_dropped() {
+        let (path, directory) = test_store_path("writer-lock");
+        {
+            let store = EpssStore::open(&path).unwrap();
+            assert!(matches!(EpssStore::open(&path), Err(EpssError::StoreLocked)));
+            drop(store);
+            let second_writer = EpssStore::open(&path).unwrap();
+            assert!(second_writer.load().unwrap().is_none());
+        }
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn store_rejects_corrupt_and_oversized_snapshots() {
+        let (path, directory) = test_store_path("corrupt");
+        fs::write(&path, b"{not-json").unwrap();
+        {
+            let store = EpssStore::open(&path).unwrap();
+            assert_eq!(store.load().unwrap_err(), EpssError::CorruptSnapshot);
+        }
+
+        fs::write(&path, vec![b'x'; MAX_CSV_BYTES + 1]).unwrap();
+        {
+            let store = EpssStore::open(&path).unwrap();
+            assert_eq!(store.load().unwrap_err(), EpssError::SnapshotTooLarge);
+        }
+        fs::remove_dir_all(directory).unwrap();
+    }
+
 }
