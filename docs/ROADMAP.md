@@ -58,3 +58,9 @@
 - [ ] Synthetic protocol corpus and fuzzing harness.
 - [ ] Adaptive ranking with offline evaluation.
 - [ ] Independent security review before production live assessment.
+
+## v0.1.0 release baseline
+
+The v0.1.0 release is published at [GitHub Releases](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0). The completed release scope includes the standalone Rust workspace, bounded authorization and live HTTP assessment foundation, three-source crawler intake and local durable queue, operator-reviewed production-HTTP asset inventory with lifecycle history, NVD/CISA KEV/Canadian Cyber Centre intelligence, EPSS ingestion/ranking, and cross-platform quality gates.
+
+The remaining unchecked items below are intentionally not implied by the release: exhaustive CPE conformance/fuzzing, NVD match-criteria pagination/cache, source-side emitter integrations, native/supervised runtime adapters, signed/tamper-evident audit, multi-host coordination, deployment-specific storage qualification, and independent security review before production live assessment.
