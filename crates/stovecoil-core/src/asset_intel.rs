@@ -530,19 +530,43 @@ mod tests {
     #[test]
     fn cpe_wildcard_edge_vectors_follow_nistir_7696() {
         let valid = [
-            "?foo", "??foo", "foo?", "foo???", "?foo*", "*foo?",
-            "*foo*", "??foo???", "??", "*", r"foo\\*bar", r"foo\\?bar",
+            "?foo",
+            "??foo",
+            "foo?",
+            "foo???",
+            "?foo*",
+            "*foo?",
+            "*foo*",
+            "??foo???",
+            "??",
+            "*",
+            r"foo\\*bar",
+            r"foo\\?bar",
         ];
         for value in valid {
-            assert!(parse_component(value).is_some(), "expected valid CPE component: {value}");
+            assert!(
+                parse_component(value).is_some(),
+                "expected valid CPE component: {value}"
+            );
         }
 
         let invalid = [
-            "foo?bar", "foo??bar", "q??x", "foo*bar", "**foo",
-            "bar***", "*?foobar", "foobar*?", "?*foo", "foo?*",
+            "foo?bar",
+            "foo??bar",
+            "q??x",
+            "foo*bar",
+            "**foo",
+            "bar***",
+            "*?foobar",
+            "foobar*?",
+            "?*foo",
+            "foo?*",
         ];
         for value in invalid {
-            assert!(parse_component(value).is_none(), "expected invalid CPE component: {value}");
+            assert!(
+                parse_component(value).is_none(),
+                "expected invalid CPE component: {value}"
+            );
         }
     }
 
