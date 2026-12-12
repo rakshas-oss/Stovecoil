@@ -107,3 +107,9 @@ Commits serialize and validate the complete snapshot, write a uniquely named tem
 The release includes bounded NVD CVE 2.0 retrieval and reconciliation, CISA KEV and Canadian Cyber Centre feed handling, durable local intelligence snapshots, CPE match-criteria resolution, conservative asset correlation, and explicit indeterminate outcomes for incomplete or ambiguous criteria. CPE 2.3 wildcard-edge validation includes the conformance corrections shipped in PR #56.
 
 The matcher is not yet exhaustively qualified against the complete NISTIR 7696 vector set and fuzz corpus. NVD match-criteria resolution remains bounded to a single page; automatic pagination, caching, and refresh/checkpointing remain roadmap work. Triage is prioritization support, not proof of exploitability or authorization.
+
+## Release baseline: v0.1.0
+
+The release includes bounded NVD CVE 2.0 retrieval and reconciliation, CISA KEV and Canadian Cyber Centre feed handling, durable local intelligence snapshots, CPE match-criteria resolution, conservative asset correlation, and explicit indeterminate outcomes for incomplete or ambiguous criteria. CPE 2.3 wildcard-edge validation includes the conformance corrections shipped in PR #56.
+
+The matcher is not yet exhaustively qualified against the complete NISTIR 7696 vector set and fuzz corpus. NVD match-criteria resolution remains bounded to a single page; automatic pagination, caching, and refresh/checkpointing remain roadmap work. Triage is prioritization support, not proof of exploitability or authorization.
