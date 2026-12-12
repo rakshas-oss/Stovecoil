@@ -327,10 +327,29 @@ fn parse_component(value: &str) -> Option<CpeComponent> {
             literal => tokens.push(CpeToken::Literal(literal.to_ascii_lowercase())),
         }
     }
-    let invalid_star = tokens.iter().enumerate().any(|(index, token)| {
-        matches!(token, CpeToken::Star) && index != 0 && index + 1 != tokens.len()
-    });
-    if invalid_star {
+    // NISTIR 7696 §5.2 permits unquoted wildcards only at the
+    // beginning and/or end of an attribute value. At either edge, a
+    // wildcard run is either one asterisk or one-or-more question marks;
+    // mixed runs (for example "*?foo") are not conformant.
+    let first_literal = tokens.iter().position(|token| matches!(token, CpeToken::Literal(_)));
+    let last_literal = tokens.iter().rposition(|token| matches!(token, CpeToken::Literal(_)));
+    let valid_edge = |edge: &[CpeToken]| {
+        edge.is_empty()
+            || edge.iter().all(|token| matches!(token, CpeToken::One))
+            || (edge.len() == 1 && matches!(edge[0], CpeToken::Star))
+    };
+    let valid_wildcards = match (first_literal, last_literal) {
+        (Some(first), Some(last)) => {
+            valid_edge(&tokens[..first])
+                && valid_edge(&tokens[last + 1..])
+                && tokens[first..=last]
+                    .iter()
+                    .all(|token| matches!(token, CpeToken::Literal(_)))
+        }
+        (None, None) => valid_edge(&tokens),
+        _ => false,
+    };
+    if !valid_wildcards {
         return None;
     }
     Some(CpeComponent::Pattern(tokens))
@@ -508,6 +527,45 @@ mod tests {
         cve.affected_cpe[0].resolved_cpe_names = Some(vec!["cpe:2.3:a:vendor:prod*uct:1.0:*:*:*:*:*:*:*".into()]);
         assert_eq!(correlate_asset(&cve, &asset("1.0")).status, AssetMatchStatus::Indeterminate);
     }
+    #[test]
+    fn cpe_wildcard_edge_vectors_follow_nistir_7696() {
+        let valid = [
+            "?foo", "??foo", "foo?", "foo???", "?foo*", "*foo?",
+            "*foo*", "??foo???", "??", "*", r"foo\\*bar", r"foo\\?bar",
+        ];
+        for value in valid {
+            assert!(parse_component(value).is_some(), "expected valid CPE component: {value}");
+        }
+
+        let invalid = [
+            "foo?bar", "foo??bar", "q??x", "foo*bar", "**foo",
+            "bar***", "*?foobar", "foobar*?", "?*foo", "foo?*",
+        ];
+        for value in invalid {
+            assert!(parse_component(value).is_none(), "expected invalid CPE component: {value}");
+        }
+    }
+
+    #[test]
+    fn cpe_parser_rejects_malformed_and_oversized_inputs() {
+        assert!(parse_cpe("").is_none());
+        assert!(parse_cpe("cpe:2.3:a:v:p:1:*:*:*:*:*:*").is_none());
+        assert!(parse_cpe("cpe:2.3:a:v:p:1:*:*:*:*:*:*:*\\").is_none());
+        assert!(parse_cpe(&format!("cpe:2.3:a:v:{}:*:*:*:*:*:*:*", "p".repeat(4100))).is_none());
+    }
+
+    #[test]
+    fn cpe_literal_comparison_is_case_insensitive() {
+        let cve = record("cpe:2.3:a:VENDOR:Product:Release-1:*:*:*:*:*:*:*", true);
+        let installed = InventoryAsset {
+            asset_id: "asset-case".into(),
+            target_id: "target-case".into(),
+            cpe23: "cpe:2.3:a:vendor:product:release-1:*:*:*:*:*:*:*".into(),
+            criticality: 50,
+        };
+        assert_eq!(correlate_asset(&cve, &installed).status, AssetMatchStatus::Affected);
+    }
+
     #[test]
     fn non_vulnerable_cpe_does_not_create_a_finding() {
         let cve = record("cpe:2.3:a:vendor:product:1.2.3:*:*:*:*:*:*:*", false);
