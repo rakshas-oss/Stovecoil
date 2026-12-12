@@ -156,16 +156,15 @@ impl DurableCrawlerQueue {
     /// Return all queued records in admission order.
     pub fn records(&self) -> Vec<QueuedCrawlerObservation> { self.snapshot.records.clone() }
 
+    /// Return one approved inventory entry by queue sequence, preserving its provenance.
+    pub fn promoted_asset(&self, sequence: u64) -> Option<PromotedAsset> {
+        self.snapshot.records.iter().find(|record| record.sequence == sequence)
+            .and_then(promoted_asset_from_record)
+    }
+
     /// Return only approved inventory entries, preserving original provenance.
     pub fn promoted_assets(&self) -> Vec<PromotedAsset> {
-        self.snapshot.records.iter().filter_map(|record| match &record.review {
-            Some(AssetReview::Approved { reviewer, reviewed_at_unix_ms, rationale }) => Some(PromotedAsset {
-                queue_sequence: record.sequence, observation: record.observation.clone(),
-                reviewer: reviewer.clone(), reviewed_at_unix_ms: *reviewed_at_unix_ms,
-                rationale: rationale.clone(),
-            }),
-            _ => None,
-        }).collect()
+        self.snapshot.records.iter().filter_map(promoted_asset_from_record).collect()
     }
 
     /// Publish a validated snapshot backup without overwriting an existing destination.
@@ -264,6 +263,19 @@ impl DurableCrawlerQueue {
             }
             Err(error) => Err(error),
         }
+    }
+}
+
+fn promoted_asset_from_record(record: &QueuedCrawlerObservation) -> Option<PromotedAsset> {
+    match &record.review {
+        Some(AssetReview::Approved { reviewer, reviewed_at_unix_ms, rationale }) => Some(PromotedAsset {
+            queue_sequence: record.sequence,
+            observation: record.observation.clone(),
+            reviewer: reviewer.clone(),
+            reviewed_at_unix_ms: *reviewed_at_unix_ms,
+            rationale: rationale.clone(),
+        }),
+        _ => None,
     }
 }
 

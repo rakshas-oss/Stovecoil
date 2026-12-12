@@ -31,6 +31,9 @@ pub use assessment_api::{
 mod crawler_queue;
 pub use crawler_queue::{AssetReview, AssetReviewDecision, CrawlerQueueError, DurableCrawlerQueue, PromotedAsset, QueuedCrawlerObservation};
 
+mod asset_inventory;
+pub use asset_inventory::{AssetInventoryError, AssetInventoryProvenance, AssetInventoryRecord, AssetInventoryStore, AssetLifecycleAction, AssetLifecycleEvent, AssetLifecycleStatus, InventoryImportOutcome};
+
 mod crawler_ingest;
 pub use crawler_ingest::{
     CrawlerIngestError, CrawlerIngestOutcome, CrawlerIntake, CrawlerObservation,
