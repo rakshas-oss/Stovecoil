@@ -2,7 +2,7 @@
 use crate::{CrawlerObservation, CrawlerObservationKind, CrawlerSource, PromotedAsset};
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -191,7 +191,7 @@ impl AssetInventoryStore {
         let length = file.metadata().map_err(|_| AssetInventoryError::Io)?.len();
         if length > MAX_INVENTORY_BYTES { return Err(AssetInventoryError::SnapshotTooLarge); }
         let mut bytes = Vec::with_capacity(length as usize);
-        file.by_ref().take(MAX_INVENTORY_BYTES + 1).read_to_end(&mut bytes)
+        file.take(MAX_INVENTORY_BYTES + 1).read_to_end(&mut bytes)
             .map_err(|_| AssetInventoryError::Io)?;
         if bytes.len() as u64 > MAX_INVENTORY_BYTES {
             return Err(AssetInventoryError::SnapshotTooLarge);
@@ -245,7 +245,8 @@ impl AssetInventoryStore {
 
 fn validate_promoted(promoted: &PromotedAsset) -> Result<(), AssetInventoryError> {
     let observation = &promoted.observation;
-    if observation.source != CrawlerSource::ProductionHttp
+    if observation.schema_version != crate::CRAWLER_OBSERVATION_SCHEMA_VERSION
+        || observation.source != CrawlerSource::ProductionHttp
         || !matches!(observation.kind,
             CrawlerObservationKind::AssetCandidate
             | CrawlerObservationKind::ServiceCandidate
@@ -257,8 +258,21 @@ fn validate_promoted(promoted: &PromotedAsset) -> Result<(), AssetInventoryError
         || promoted.rationale.trim().is_empty()
         || promoted.rationale.len() > MAX_RATIONALE_BYTES
         || observation.source_instance.trim().is_empty()
+        || observation.source_instance.len() > 128
         || observation.observation_id.trim().is_empty()
+        || observation.observation_id.len() > 256
         || observation.target.trim().is_empty()
+        || observation.target.len() > 2_048
+        || observation.target.chars().any(char::is_control)
+        || observation.observed_at_unix_ms == 0
+        || observation.summary.trim().is_empty()
+        || observation.summary.len() > 2_048
+        || observation.metadata.len() > 32
+        || observation.metadata.iter().any(|(key, value)| key.trim().is_empty()
+            || key.len() > 128 || value.len() > 1_024
+            || key.chars().any(char::is_control) || value.chars().any(char::is_control))
+        || observation.endpoint.as_ref().is_some_and(|endpoint|
+            endpoint.is_empty() || endpoint.len() > 2_048 || endpoint.chars().any(char::is_control))
     {
         return Err(AssetInventoryError::InvalidRecord);
     }
@@ -294,14 +308,11 @@ fn validate_snapshot(snapshot: &InventorySnapshot) -> Result<(), AssetInventoryE
     {
         return Err(AssetInventoryError::CorruptSnapshot);
     }
+    let mut asset_ids = BTreeSet::new();
     for (key, record) in &snapshot.records {
         validate_record(record)?;
-        if key != &identity_key(&record.provenance.observation) {
-            return Err(AssetInventoryError::CorruptSnapshot);
-        }
-        if snapshot.records.values().any(|other|
-            other.asset.asset_id == record.asset.asset_id
-            && identity_key(&other.provenance.observation) != *key)
+        if key != &identity_key(&record.provenance.observation)
+            || !asset_ids.insert(record.asset.asset_id.as_str())
         {
             return Err(AssetInventoryError::CorruptSnapshot);
         }
