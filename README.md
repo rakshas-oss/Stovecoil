@@ -66,7 +66,7 @@ See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler
 
 ## License
 
-The workspace declares `UNLICENSED` and the repository does not grant reuse, redistribution, or modification rights through an open-source license. Add and review an explicit license before distributing the code under open-source terms.
+This project is licensed under the standard MIT License. See [LICENSE](LICENSE) for the complete terms. Copyright (c) 2026 Rakshas-OSS contributors.
 
 ## v0.1.0 release scope
 
