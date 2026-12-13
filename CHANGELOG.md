@@ -31,4 +31,4 @@ First published release of the authorization-controlled security assessment, ass
 - Full NISTIR 7696 CPE conformance vectors and fuzzing remain incomplete; NVD match-criteria pagination/cache remains future work.
 - Source-side crawler emitter changes and remote ingestion are not included.
 - Overhauled native adapter, YuKKi-OS supervised worker adapter, signed approval/audit chain, multi-host coordination, off-host replication, and filesystem power-loss qualification remain future work.
-- The Cargo workspace declares `UNLICENSED`; no open-source license is granted by this release.
+- This release is distributed under the standard MIT License; see [LICENSE](LICENSE).
