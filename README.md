@@ -73,3 +73,9 @@ This project is licensed under the standard MIT License. See [LICENSE](LICENSE) 
 Stovecoil v0.1.0 is the first published release of the authorization-controlled assessment and intelligence platform. It includes bounded intake for the production HTTP/WASM, NUMA-aware, and Chaos Crawler sources; a durable local crawler queue with operator review; a durable operator-curated asset inventory and append-only lifecycle history; NVD, CISA KEV, Canadian Cyber Centre, and EPSS intelligence workflows; and a bounded authorization-first live HTTP assessment foundation.
 
 The release passed formatting/lint checks and the complete workspace test suite on Ubuntu and Windows. These CI results are not an independent security audit. Live assessment remains non-production-ready pending independent security review and deployment qualification. See [CHANGELOG](CHANGELOG.md) and the [v0.1.0 release](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0).
+ 
+## Open-science research publication
+
+This project is part of the Rakshas-OSS open-science research program documented in **[the research framework](https://doi.org/10.5281/zenodo.25182194)** (Aditya Muralidhar, version 1.1). The DOI is the canonical scholarly citation; this repository documents the implementation context and its current validation boundaries.
+
+See [docs/RESEARCH_PUBLICATION.md](docs/RESEARCH_PUBLICATION.md) for the project-specific research relationship, scope, and citation guidance. Cite the work using the repository's [CITATION.cff](CITATION.cff).
