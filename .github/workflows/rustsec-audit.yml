@@ -1,0 +1,55 @@
+name: RustSec Audit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stovecoil-rustsec-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  cargo-audit:
+    name: Cargo dependency advisory audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout source commit
+        uses: actions/checkout@v4
+        with:
+          # Use the PR head commit directly rather than GitHub's synthetic
+          # pull/merge ref, which was unavailable in the failed run.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+      - name: Resolve workspace lockfile
+        run: cargo generate-lockfile --manifest-path Cargo.toml
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked
+      - name: Run RustSec audit and preserve JSON report
+        shell: bash
+        run: |
+          set +e
+          cargo audit --file Cargo.lock --json > rustsec-audit.json
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            echo "::error::RustSec reported vulnerable or otherwise denied dependencies."
+            cat rustsec-audit.json
+            exit "$status"
+          fi
+      - name: Upload RustSec audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stovecoil-rustsec-audit-${{ github.run_id }}
+          path: rustsec-audit.json
+          if-no-files-found: warn
+          retention-days: 90
