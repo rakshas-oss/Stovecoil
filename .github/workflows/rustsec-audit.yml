@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout source commit
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           # Use the PR head commit directly rather than GitHub's synthetic
           # pull/merge ref, which was unavailable in the failed run.
