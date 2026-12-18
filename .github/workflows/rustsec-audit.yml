@@ -47,7 +47,7 @@ jobs:
           fi
       - name: Upload RustSec audit report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stovecoil-rustsec-audit-${{ github.run_id }}
           path: rustsec-audit.json
