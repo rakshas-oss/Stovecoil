@@ -60,6 +60,10 @@ Stovecoil owns assessment policy, target authorization, probe selection, crawler
 
 The live assessment path uses a durable coordinator and an operator-facing bounded batch API. The API preflights every caller-supplied request and pinned address before starting any attempt. Crawler observations remain separate from this API: an operator must independently select targets and provide a valid authorization manifest and pinned addresses. See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md) for limits and operational semantics.
 
+## Versioning
+
+See [Versioning](docs/VERSIONING.md) for the published release state, workspace package policy, and coordinated release checklist.
+
 ## Design
 
 See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler interoperability](docs/CRAWLER_INTEGRATION.md), [Operator asset inventory](docs/ASSET_INVENTORY.md), [CVE intelligence synchronization](docs/CVE_INTELLIGENCE.md), and [integration contract discovery](docs/INTEGRATION_CONTRACT_DISCOVERY.md).
