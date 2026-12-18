@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rakshas-oss.github.io/Stovecoil/schemas/crawler-observation-v2.schema.json",
+  "title": "Stovecoil crawler observation envelope v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source", "source_instance", "observation_id", "observed_at_unix_ms", "kind", "target", "summary", "metadata"],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "source": { "enum": ["production_http", "numa_aware", "chaos"] },
+    "source_instance": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "observation_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "observed_at_unix_ms": { "type": "integer", "minimum": 1 },
+    "kind": { "enum": ["asset_candidate", "service_candidate", "endpoint_candidate", "collection_result", "placement_telemetry", "collection_health", "adversarial_signal", "synthetic_scenario"] },
+    "target": { "type": "string", "minLength": 1, "maxLength": 2048 },
+    "endpoint": { "type": ["string", "null"], "maxLength": 2048 },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 2048 },
+    "metadata": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "minLength": 1, "maxLength": 128 },
+      "additionalProperties": { "type": "string", "maxLength": 1024 }
+    },
+    "execution_observation": { "$ref": "#/$defs/executionObservation" }
+  },
+  "$defs": {
+    "executionObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile_id", "observed_at_unix_ms", "stages"],
+      "properties": {
+        "profile_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "observed_at_unix_ms": { "type": "integer", "minimum": 1 },
+        "outcome": { "enum": ["completed", "failed", "fallback", "rejected", "unknown"] },
+        "stages": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/stageObservation" }
+        }
+      }
+    },
+    "stageObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "attributes"],
+      "properties": {
+        "stage": { "enum": ["encoder", "processing", "transport", "placement", "runtime", "other"] },
+        "attributes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/attribute" }
+        }
+      }
+    },
+    "attribute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value", "evidence_state"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "value": { "type": ["string", "number", "integer", "boolean", "null"] },
+        "unit": { "type": "string", "maxLength": 32 },
+        "evidence_state": { "enum": ["observed", "derived", "unknown"] },
+        "evidence_ref": { "type": "string", "maxLength": 256 },
+        "observed_at_unix_ms": { "type": "integer", "minimum": 1 },
+        "children": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/attribute" }
+        }
+      }
+    }
+  }
+}

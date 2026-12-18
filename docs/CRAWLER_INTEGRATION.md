@@ -93,6 +93,10 @@ The repository includes a wire-format guide and one JSON conformance fixture per
 The queue is not a distributed broker, off-host backup, tamper-proof audit log, or remote ingestion service. Filesystem durability and backup behavior require deployment-specific qualification.
 
 
+## Recursive execution observation profiles
+
+Envelope v1 remains unchanged. An additive v2 contract is defined in [Recursive execution observations](RECURSIVE_EXECUTION_OBSERVATIONS.md), with a strict schema and conformance fixture. V2 can preserve bounded nested evidence for encoder, processing, transport, placement, and runtime stages. Stovecoil records observed, derived, or unknown attributes; it does not synthesize schedules, select execution approaches, or admit work. The v2 schema and fixture are contract artifacts pending Rust intake validation and source-emitter integration.
+
 ## Queue backup and restore
 
 The local queue exposes `backup_to` and `restore_from` for operator-managed snapshots. Backup validates the in-memory snapshot, writes and syncs a unique temporary file, and publishes it with a no-overwrite hard link; an existing backup is never replaced. Restore reads at most 64 MiB, validates schema version, record bounds, sequence continuity, stable-identity uniqueness, review metadata, and promotion eligibility, then commits through the queue's existing write-sync-rename path. The destination queue must be opened normally first, so its exclusive writer lock remains held during restore.

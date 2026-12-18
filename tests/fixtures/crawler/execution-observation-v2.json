@@ -1,0 +1,77 @@
+{
+  "schema_version": 2,
+  "source": "numa_aware",
+  "source_instance": "worker-pool-a",
+  "observation_id": "run-2026-12-18-0001",
+  "observed_at_unix_ms": 1797610000000,
+  "kind": "collection_result",
+  "target": "media-transcode-batch",
+  "endpoint": null,
+  "summary": "Observed execution profile for a completed transcode batch",
+  "metadata": {
+    "run_id": "run-2026-12-18-0001"
+  },
+  "execution_observation": {
+    "profile_id": "transcode-profile-01",
+    "observed_at_unix_ms": 1797610000000,
+    "outcome": "completed",
+    "stages": [
+      {
+        "stage": "encoder",
+        "attributes": [
+          {
+            "name": "codec",
+            "value": "av1",
+            "evidence_state": "observed",
+            "evidence_ref": "encoder.metrics.codec",
+            "observed_at_unix_ms": 1797610000000
+          },
+          {
+            "name": "rate_control",
+            "value": null,
+            "evidence_state": "unknown",
+            "children": [
+              {
+                "name": "mode",
+                "value": "cbr",
+                "evidence_state": "observed",
+                "evidence_ref": "encoder.metrics.rate_control",
+                "observed_at_unix_ms": 1797610000000
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "stage": "transport",
+        "attributes": [
+          {
+            "name": "protocol",
+            "value": "rtp",
+            "evidence_state": "observed",
+            "evidence_ref": "transport.session.protocol",
+            "observed_at_unix_ms": 1797610000000
+          },
+          {
+            "name": "packet_loss",
+            "value": 0.2,
+            "unit": "percent",
+            "evidence_state": "derived",
+            "evidence_ref": "transport.stats.packet_loss",
+            "observed_at_unix_ms": 1797610000000
+          }
+        ]
+      },
+      {
+        "stage": "placement",
+        "attributes": [
+          {
+            "name": "numa_locality",
+            "value": null,
+            "evidence_state": "unknown"
+          }
+        ]
+      }
+    ]
+  }
+}
