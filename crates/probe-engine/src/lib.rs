@@ -3,37 +3,27 @@
 
 mod cve_feed;
 pub use cve_feed::{CisaKevCatalog, CisaKevFetchResult, CveFeedError, CveIntelligenceClient, NvdModifiedWindow};
-
 mod cyber_centre_feed;
 pub use cyber_centre_feed::{CyberCentreClientError, CyberCentreFetchResult, CyberCentreFeedClient};
-
 mod live_http;
 pub use live_http::{execute_live_probe, LiveProbeEvidence, LiveTransportError};
-
 mod probe_admission;
 pub use probe_admission::{AssessmentProbeScheduler, ProbeAdmissionConfigError, ProbeAdmissionError};
-
 mod assessment_receipt;
 pub use assessment_receipt::{LiveAssessmentReceipt, ReceiptValidationError};
-
 mod assessment_store;
 pub use assessment_store::{AssessmentAuditEvent, AssessmentAuditKind, AssessmentRecord, AssessmentStatus, AssessmentStore, AssessmentStoreError, ProbeAttemptOutcome, ProbeAttemptRecord};
-
 mod assessment_coordinator;
 pub use assessment_coordinator::{AssessmentControl, AssessmentCoordinatorError, LiveAssessmentCoordinator};
-
 mod assessment_api;
 pub use assessment_api::{
     AssessmentBatchReport, AssessmentExecutionApi, AssessmentExecutionError,
     AssessmentExecutionProgress, AssessmentProbeJob, MAX_ASSESSMENT_BATCH_SIZE,
 };
-
 mod crawler_queue;
 pub use crawler_queue::{AssetReview, AssetReviewDecision, CrawlerQueueError, DurableCrawlerQueue, PromotedAsset, QueuedCrawlerObservation};
-
 mod asset_inventory;
 pub use asset_inventory::{AssetInventoryError, AssetInventoryProvenance, AssetInventoryRecord, AssetInventoryStore, AssetLifecycleAction, AssetLifecycleEvent, AssetLifecycleStatus, InventoryImportOutcome};
-
 mod crawler_ingest;
 pub use crawler_ingest::{
     CrawlerIngestError, CrawlerIngestOutcome, CrawlerIntake, CrawlerObservation,
@@ -41,13 +31,17 @@ pub use crawler_ingest::{
     CRAWLER_OBSERVATION_SCHEMA_VERSION, MAX_CRAWLER_OBSERVATION_BYTES,
     MAX_CRAWLER_OBSERVATIONS,
 };
-
+mod platform_capability;
+pub use platform_capability::{
+    CapabilityEvidenceState, CapabilityStability, CapabilitySupport, PlatformCapabilityClass,
+    PlatformCapabilityError, PlatformCapabilityFact, PlatformCapabilityObservation,
+    PlatformIdentity, MAX_PLATFORM_CAPABILITIES, MAX_PLATFORM_CAPABILITY_BYTES,
+    PLATFORM_CAPABILITY_SCHEMA_VERSION,
+};
 mod intelligence_sync;
 pub use intelligence_sync::{reconcile_and_commit, IntelligenceCommitSummary, IntelligenceFeedUpdates, IntelligenceSyncError};
-
 mod intelligence_scheduler;
 pub use intelligence_scheduler::{run_intelligence_sync_once, FeedRunOutcome, IntelligenceSyncReport};
-
 mod epss;
 pub use epss::{epss_review_order_score, parse_epss_csv, EpssError, EpssFreshness, EpssRecord, EpssRiskSignals, EpssSnapshot, EpssStore};
 
@@ -67,19 +61,11 @@ pub struct SyntheticTest {
 }
 
 /// Execute a finite set of synthetic tests after validating scope and budget.
-pub fn run_simulation(
-    scope: &AuthorizationScope,
-    tests: &[SyntheticTest],
-) -> Result<Vec<Evidence>, PolicyError> {
-    if tests.len() > scope.max_probes() {
-        return Err(PolicyError::BudgetExceeded);
-    }
-
+pub fn run_simulation(scope: &AuthorizationScope, tests: &[SyntheticTest]) -> Result<Vec<Evidence>, PolicyError> {
+    if tests.len() > scope.max_probes() { return Err(PolicyError::BudgetExceeded); }
     let mut evidence = Vec::with_capacity(tests.len());
     for test in tests {
-        if !scope.contains(&test.target) {
-            return Err(PolicyError::OutOfScope);
-        }
+        if !scope.contains(&test.target) { return Err(PolicyError::OutOfScope); }
         evidence.push(Evidence {
             target: test.target.clone(),
             test_id: test.id.clone(),
@@ -93,29 +79,18 @@ pub fn run_simulation(
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn only_runs_tests_for_registered_synthetic_targets() {
         let allowed = TargetId::new("fixture:demo").unwrap();
         let denied = TargetId::new("fixture:other").unwrap();
         let scope = AuthorizationScope::new([allowed.clone()], 2).unwrap();
-        let test = SyntheticTest {
-            id: "protocol-shape-001".into(),
-            target: allowed,
-            observation: "Synthetic fixture returned an unexpected protocol shape".into(),
-            confidence: 70,
-        };
+        let test = SyntheticTest { id: "protocol-shape-001".into(), target: allowed,
+            observation: "Synthetic fixture returned an unexpected protocol shape".into(), confidence: 70 };
         assert_eq!(run_simulation(&scope, &[test]).unwrap().len(), 1);
-
-        let denied_test = SyntheticTest {
-            id: "out-of-scope".into(),
-            target: denied,
-            observation: "must not run".into(),
-            confidence: 1,
-        };
+        let denied_test = SyntheticTest { id: "out-of-scope".into(), target: denied,
+            observation: "must not run".into(), confidence: 1 };
         assert_eq!(run_simulation(&scope, &[denied_test]).err(), Some(PolicyError::OutOfScope));
     }
-
     #[test]
     fn enforces_finite_probe_budget() {
         let target = TargetId::new("fixture:demo").unwrap();
