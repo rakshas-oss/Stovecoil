@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rakshas-oss.github.io/Stovecoil/schemas/platform-capability-observation-v1.schema.json",
+  "title": "Stovecoil platform capability observation v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "node_id", "adapter_id", "adapter_version", "snapshot_id", "observed_at_unix_ms", "platform", "capabilities"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "node_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "adapter_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "adapter_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "snapshot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "observed_at_unix_ms": { "type": "integer", "minimum": 1 },
+    "platform": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "architecture", "abi"],
+      "properties": {
+        "os": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "architecture": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "abi": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["capability_id", "class", "support", "stability", "evidence_state"],
+        "properties": {
+          "capability_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "class": { "enum": ["cpu", "numa", "accelerator", "wasm_runtime", "sandbox", "process_isolation", "network"] },
+          "support": { "enum": ["supported", "unsupported", "unknown"] },
+          "stability": { "enum": ["stable", "volatile"] },
+          "evidence_state": { "enum": ["observed", "derived", "unknown"] },
+          "evidence_ref": { "type": ["string", "null"], "maxLength": 256 },
+          "detail": { "type": ["string", "null"], "maxLength": 1024 }
+        }
+      }
+    }
+  }
+}
