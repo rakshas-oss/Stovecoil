@@ -1,7 +1,7 @@
 //! Canadian Centre for Cyber Security (CSE) alerts and advisories.
-use crate::{valid_cve_id, CveRecord, IntelligenceSource};
-use quick_xml::events::Event;
+use crate::{CveRecord, IntelligenceSource, valid_cve_id};
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use url::Url;
@@ -76,7 +76,9 @@ impl CyberCentreAdvisory {
 ///
 /// The parser does not follow entry links. It accepts only HTTPS links whose host
 /// is cyber.gc.ca or www.cyber.gc.ca and extracts CVE identifiers as references.
-pub fn parse_cyber_centre_feed(input: &str) -> Result<Vec<CyberCentreAdvisory>, CyberCentreFeedError> {
+pub fn parse_cyber_centre_feed(
+    input: &str,
+) -> Result<Vec<CyberCentreAdvisory>, CyberCentreFeedError> {
     if input.len() > MAX_FEED_BYTES {
         return Err(CyberCentreFeedError::FeedTooLarge);
     }
@@ -139,7 +141,13 @@ pub fn parse_cyber_centre_feed(input: &str) -> Result<Vec<CyberCentreAdvisory>, 
                     let reference = event.as_ref();
                     let resolved = quick_xml::escape::resolve_predefined_entity(reference)
                         .map(str::to_owned)
-                        .or_else(|| event.resolve_char_ref().ok().flatten().map(|c| c.to_string()))
+                        .or_else(|| {
+                            event
+                                .resolve_char_ref()
+                                .ok()
+                                .flatten()
+                                .map(|c| c.to_string())
+                        })
                         .ok_or(CyberCentreFeedError::MalformedXml)?;
                     entry.append(field, &resolved)?;
                 }
@@ -192,11 +200,27 @@ impl FeedEntry {
 }
 
 fn is_text_field(name: &str) -> bool {
-    matches!(name, "id" | "guid" | "title" | "link" | "published" | "pubDate" | "updated" | "date" | "summary" | "description" | "content")
+    matches!(
+        name,
+        "id" | "guid"
+            | "title"
+            | "link"
+            | "published"
+            | "pubDate"
+            | "updated"
+            | "date"
+            | "summary"
+            | "description"
+            | "content"
+    )
 }
 
 fn local_name(value: &str) -> String {
-    value.rsplit(':').next().unwrap_or_default().to_ascii_lowercase()
+    value
+        .rsplit(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase()
 }
 
 fn capture_link_attributes(
@@ -208,7 +232,8 @@ fn capture_link_attributes(
     for attribute in event.attributes() {
         let attribute = attribute.map_err(|_| CyberCentreFeedError::MalformedXml)?;
         let key = local_name(attribute.key.as_ref());
-        let value = attribute.normalized_value()
+        let value = attribute
+            .normalized_value()
             .map_err(|_| CyberCentreFeedError::MalformedXml)?;
         match key.as_str() {
             "href" => href = Some(value.into_owned()),
@@ -242,9 +267,13 @@ fn normalize_entry(entry: FeedEntry) -> Result<Option<CyberCentreAdvisory>, Cybe
     let serial_number = extract_serial(&title).or_else(|| extract_serial(&entry.summary));
     let kind = if title.to_ascii_lowercase().contains("[control systems]") {
         CyberCentreAdvisoryType::ControlSystemAdvisory
-    } else if serial_number.as_deref().is_some_and(|serial| serial.starts_with("AL")) {
+    } else if serial_number
+        .as_deref()
+        .is_some_and(|serial| serial.starts_with("AL")) {
         CyberCentreAdvisoryType::Alert
-    } else if serial_number.as_deref().is_some_and(|serial| serial.starts_with("AV")) {
+    } else if serial_number
+        .as_deref()
+        .is_some_and(|serial| serial.starts_with("AV")) {
         CyberCentreAdvisoryType::Advisory
     } else {
         CyberCentreAdvisoryType::Other
@@ -371,16 +400,29 @@ mod tests {
     fn matching_advisory_enriches_cve_provenance_only() {
         let xml = r#"<feed><entry><id>x</id><title>AL26-030 Critical vulnerability CVE-2026-12345</title><link href="https://cyber.gc.ca/en/alerts-advisories/al26-030"/><summary>See CVE-2026-12345.</summary></entry></feed>"#;
         let advisory = parse_cyber_centre_feed(xml).unwrap().remove(0);
-        let mut record = crate::parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345"}}]}"#).unwrap();
+        let mut record = crate::parse_nvd_cve_response(
+            r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-12345"}}]}"#,
+        )
+        .unwrap();
         assert!(advisory.enrich_cve_record(&mut record));
         assert!(record.sources.contains(&IntelligenceSource::CyberCentre));
         assert_eq!(record.cyber_centre_advisories, vec!["AL26-030"]);
-        assert!(!advisory.enrich_cve_record(&mut crate::parse_nvd_cve_response(r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-99999"}}]}"#).unwrap()));
+        assert!(
+            !advisory.enrich_cve_record(
+                &mut crate::parse_nvd_cve_response(
+                    r#"{"vulnerabilities":[{"cve":{"id":"CVE-2026-99999"}}]}"#
+                )
+                .unwrap()
+            )
+        );
     }
     #[test]
     fn rejects_non_cyber_centre_links() {
         let xml = r#"<feed><entry><id>x</id><title>AV26-001 Example</title><link href="https://attacker.example/advisory"/></entry></feed>"#;
-        assert_eq!(parse_cyber_centre_feed(xml), Err(CyberCentreFeedError::InvalidAdvisoryUrl));
+        assert_eq!(
+            parse_cyber_centre_feed(xml),
+            Err(CyberCentreFeedError::InvalidAdvisoryUrl)
+        );
     }
 
     #[test]
