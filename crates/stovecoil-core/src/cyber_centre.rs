@@ -98,7 +98,7 @@ pub fn parse_cyber_centre_feed(input: &str) -> Result<Vec<CyberCentreAdvisory>, 
                     current = Some(FeedEntry::default());
                 } else if current.is_some() {
                     if name == "link" {
-                        capture_link_attributes(&event, reader.decoder(), current.as_mut().unwrap())?;
+                        capture_link_attributes(&event, current.as_mut().unwrap())?;
                     } else if is_text_field(&name) {
                         active_field = Some(name);
                     }
@@ -106,21 +106,17 @@ pub fn parse_cyber_centre_feed(input: &str) -> Result<Vec<CyberCentreAdvisory>, 
             }
             Ok(Event::Empty(event)) => {
                 if current.is_some() && local_name(event.name().as_ref()) == "link" {
-                    capture_link_attributes(&event, reader.decoder(), current.as_mut().unwrap())?;
+                    capture_link_attributes(&event, current.as_mut().unwrap())?;
                 }
             }
             Ok(Event::Text(event)) => {
                 if let (Some(entry), Some(field)) = (current.as_mut(), active_field.as_deref()) {
-                    let decoded = event.decode().map_err(|_| CyberCentreFeedError::MalformedXml)?;
-                    let unescaped = quick_xml::escape::unescape(&decoded)
-                        .map_err(|_| CyberCentreFeedError::MalformedXml)?;
-                    entry.append(field, &unescaped)?;
+                    entry.append(field, event.as_ref())?;
                 }
             }
             Ok(Event::CData(event)) => {
                 if let (Some(entry), Some(field)) = (current.as_mut(), active_field.as_deref()) {
-                    let decoded = event.decode().map_err(|_| CyberCentreFeedError::MalformedXml)?;
-                    entry.append(field, &decoded)?;
+                    entry.append(field, event.as_ref())?;
                 }
             }
             Ok(Event::End(event)) => {
@@ -136,6 +132,16 @@ pub fn parse_cyber_centre_feed(input: &str) -> Result<Vec<CyberCentreAdvisory>, 
                     active_field = None;
                 } else if is_text_field(&name) {
                     active_field = None;
+                }
+            }
+            Ok(Event::GeneralRef(event)) => {
+                if let (Some(entry), Some(field)) = (current.as_mut(), active_field.as_deref()) {
+                    let reference = event.as_ref();
+                    let resolved = quick_xml::escape::resolve_predefined_entity(reference)
+                        .map(str::to_owned)
+                        .or_else(|| event.resolve_char_ref().ok().flatten().map(|c| c.to_string()))
+                        .ok_or(CyberCentreFeedError::MalformedXml)?;
+                    entry.append(field, &resolved)?;
                 }
             }
             Ok(Event::Eof) => break,
@@ -189,14 +195,12 @@ fn is_text_field(name: &str) -> bool {
     matches!(name, "id" | "guid" | "title" | "link" | "published" | "pubDate" | "updated" | "date" | "summary" | "description" | "content")
 }
 
-fn local_name(value: &[u8]) -> String {
-    let name = String::from_utf8_lossy(value);
-    name.rsplit(':').next().unwrap_or_default().to_ascii_lowercase()
+fn local_name(value: &str) -> String {
+    value.rsplit(':').next().unwrap_or_default().to_ascii_lowercase()
 }
 
 fn capture_link_attributes(
     event: &quick_xml::events::BytesStart<'_>,
-    decoder: quick_xml::encoding::Decoder,
     entry: &mut FeedEntry,
 ) -> Result<(), CyberCentreFeedError> {
     let mut href = None;
@@ -204,7 +208,7 @@ fn capture_link_attributes(
     for attribute in event.attributes() {
         let attribute = attribute.map_err(|_| CyberCentreFeedError::MalformedXml)?;
         let key = local_name(attribute.key.as_ref());
-        let value = attribute.decode_and_unescape_value(decoder)
+        let value = attribute.normalized_value()
             .map_err(|_| CyberCentreFeedError::MalformedXml)?;
         match key.as_str() {
             "href" => href = Some(value.into_owned()),
