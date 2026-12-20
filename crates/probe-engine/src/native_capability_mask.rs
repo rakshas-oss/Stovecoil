@@ -119,11 +119,11 @@ pub struct CapabilityView<'a> {
 ///
 /// The function performs bounded bit tests and yields borrowed views. It does not
 /// allocate, serialize, clone strings, or copy native buffers.
-pub fn translate_native_mask<'a>(
+pub fn translate_native_mask<'a, 'm>(
     native_bits: u128,
-    mappings: &'static [NativeCapabilityMapping],
+    mappings: &'m [NativeCapabilityMapping],
     evidence_ref: Option<&'a str>,
-) -> impl Iterator<Item = CapabilityView<'a>> + 'a {
+) -> impl Iterator<Item = CapabilityView<'a>> + 'm {
     mappings.iter().filter_map(move |mapping| {
         if mapping.native_bit >= 128 {
             return None;
