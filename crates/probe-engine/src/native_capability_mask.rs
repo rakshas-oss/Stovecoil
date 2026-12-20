@@ -206,7 +206,6 @@ mod tests {
     fn borrowed_evidence_survives_translation_until_materialization() {
         let source = String::from("native.cpu.features");
         let translated = translate_native_mask(1 << 5, &LINUX_CPU_MAP, Some(source.as_str()))
-            
             .next()
             .unwrap();
         assert_eq!(translated.evidence_ref, Some("native.cpu.features"));
