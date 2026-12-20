@@ -113,3 +113,10 @@ The queue's persistence regression suite injects process-loss boundaries at two 
 The released integration surface includes three distinct source adapters and conformance fixtures, bounded versioned intake, an opt-in durable local queue, restart/replay validation, bounded local backup/restore, operator review, and one-way promotion of eligible production HTTP observations into the durable asset inventory. Asset lifecycle history is append-only and operator-authored.
 
 The NUMA-aware crawler, production HTTP/WASM crawler, and Chaos Crawler retain separate responsibilities. Stovecoil does not schedule or execute them. Source-side emitter changes and remote ingestion are not included. Queue persistence tests cover deterministic application-level crash boundaries; they do not establish physical power-loss safety or off-host disaster recovery.
+
+
+## Hybrid platform capability evidence
+
+Platform capability observations are a separate contract from crawler envelopes. The additive v1 schema and Rust validation API are documented in [Platform capability evidence](PLATFORM_CAPABILITY_EVIDENCE.md). Platform adapters can report normalized OS, architecture, ABI, CPU, NUMA, accelerator, WASM runtime, sandbox, process-isolation, and network facts. The snapshot is bounded to 64 facts and 32 KiB, preserves evidence provenance, and distinguishes stable facts from volatile availability.
+
+This does not change the three crawler source identities or grant Stovecoil scheduling authority. Stovecoil records evidence only; YuKKi-OS builds its local runtime registry and rechecks live constraints at admission; Overhauled reports realized execution. Remote advertisements are not admission proof, unknown is not unsupported, and stale volatile observations must not be treated as current availability. No periodic polling, remote ingestion endpoint, OS-specific discovery implementation, YuKKi-OS change, or Overhauled change is included in this contract PR.
