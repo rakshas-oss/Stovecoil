@@ -31,6 +31,14 @@ pub use crawler_ingest::{
     CRAWLER_OBSERVATION_SCHEMA_VERSION, MAX_CRAWLER_OBSERVATION_BYTES,
     MAX_CRAWLER_OBSERVATIONS,
 };
+mod crawler_ingest_v2;
+pub use crawler_ingest_v2::{
+    CrawlerIngestV2Error, CrawlerIntakeV2, CrawlerObservationV2, ExecutionAttribute,
+    ExecutionAttributeValue, ExecutionEvidenceState, ExecutionObservation, ExecutionOutcome,
+    ExecutionStage, StageObservation, StoredCrawlerObservationV2,
+    CRAWLER_OBSERVATION_SCHEMA_VERSION_V2, MAX_EXECUTION_ATTRIBUTES, MAX_EXECUTION_DEPTH,
+    MAX_EXECUTION_NODES, MAX_EXECUTION_STAGES,
+};
 mod native_capability_mask;
 pub use native_capability_mask::{
     translate_native_mask, CanonicalCapability, CapabilityMask, CapabilityView,
