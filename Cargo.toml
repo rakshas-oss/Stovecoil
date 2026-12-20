@@ -16,7 +16,7 @@ rust-version = "1.85"
 serde = { version = "1", features = ["derive"] }
 url = { version = "2", features = ["serde"] }
 serde_json = "1"
-quick-xml = "0.41"
+quick-xml = "0.42"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
 time = { version = "0.3", features = ["formatting"] }
 fs2 = "0.4"
