@@ -20,12 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Checkout source commit
+      - name: Checkout source branch
         uses: actions/checkout@v4
         with:
-          # Use the PR head commit directly rather than GitHub's synthetic
-          # pull/merge ref, which was unavailable in the failed run.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           persist-credentials: false
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
