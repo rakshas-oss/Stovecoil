@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "node_id": "worker-linux-01",
+  "adapter_id": "stovecoil.platform.linux",
+  "adapter_version": "1.0.0",
+  "snapshot_id": "worker-linux-01-2026-12-19T180000Z",
+  "observed_at_unix_ms": 1797703200000,
+  "platform": { "os": "linux", "architecture": "x86_64", "abi": "gnu" },
+  "capabilities": [
+    {
+      "capability_id": "cpu.avx2",
+      "class": "cpu",
+      "support": "supported",
+      "stability": "stable",
+      "evidence_state": "observed",
+      "evidence_ref": "cpu.features.avx2",
+      "detail": "CPU feature flag observed by local adapter"
+    },
+    {
+      "capability_id": "numa.topology",
+      "class": "numa",
+      "support": "supported",
+      "stability": "stable",
+      "evidence_state": "observed",
+      "evidence_ref": "sysfs.numa.nodes",
+      "detail": "Topology observation; scheduler must recheck locality at admission"
+    },
+    {
+      "capability_id": "gpu.cuda",
+      "class": "accelerator",
+      "support": "unknown",
+      "stability": "volatile",
+      "evidence_state": "unknown",
+      "evidence_ref": null,
+      "detail": "Driver/runtime readiness has not been verified"
+    },
+    {
+      "capability_id": "wasm.wasmtime",
+      "class": "wasm_runtime",
+      "support": "supported",
+      "stability": "volatile",
+      "evidence_state": "observed",
+      "evidence_ref": "runtime.probe.wasmtime",
+      "detail": "Runtime detected; per-module compatibility remains workload-specific"
+    }
+  ]
+}
