@@ -224,6 +224,16 @@ mod tests {
     }
 
     #[test]
+    fn repository_fixture_deserializes_and_validates() {
+        let fixture: PlatformCapabilityObservation = serde_json::from_str(include_str!(
+            "../tests/fixtures/platform/platform-capability-linux-v1.json"
+        )).unwrap();
+        assert!(fixture.validate().is_ok());
+        assert_eq!(fixture.platform.os, "linux");
+        assert_eq!(fixture.capabilities.len(), 4);
+    }
+
+    #[test]
     fn serde_round_trip_preserves_platform_and_evidence_semantics() {
         let value = sample();
         let encoded = serde_json::to_vec(&value).unwrap();
