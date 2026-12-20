@@ -77,6 +77,21 @@ The common vocabulary is platform-neutral; discovery is platform-specific:
 
 Do not invent cross-platform equivalence. For example, do not map macOS memory topology to NUMA support when the platform does not expose the required semantics. Report unsupported or unknown distinctly.
 
+## Native discovery and zero-copy translation
+
+Native discovery should be implemented in platform-specific, read-only adapters. Each adapter queries the OS or runtime through its native API, retains the returned data in caller-owned buffers where the API requires them, and maps native feature words through a static adapter-local descriptor table.
+
+The probe engine now provides `native_capability_mask` primitives:
+
+- `NativeCapabilityMapping` maps an adapter-local bit position to a canonical capability ID and class. Native bit positions are never compared across operating systems.
+- `translate_native_mask` performs bounded bit tests and yields borrowed `CapabilityView` values. It does not allocate, clone strings, serialize, or copy the native source buffer.
+- `CapabilityMask` represents the normalized capability set as a compact `u128` bitset for fast matching and projection.
+- `CapabilityView::into_owned` is the explicit materialization boundary when facts must enter the durable, versioned Stovecoil observation envelope.
+
+This is zero-copy translation, not a claim that OS syscalls or all driver APIs are zero-copy. If a native API fills a caller buffer, that acquisition cost remains. The design avoids additional translation copies after acquisition and makes the single owned conversion explicit at persistence. Do not use unsafe pointer casts, assume native structure layouts across OS versions, or reinterpret an untrusted remote byte buffer as a native struct.
+
+Unknown or unavailable information must remain unknown; a zero bit in a feature word means unsupported only when the native API contract says the queried bit is authoritative. Volatile runtime/device readiness must not be inferred from stable CPU or OS feature masks.
+
 ## Integration sequence
 
 1. Implement local read-only adapters and emit this contract.

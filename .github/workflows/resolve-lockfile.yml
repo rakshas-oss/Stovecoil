@@ -12,13 +12,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source branch
+        uses: actions/checkout@v4
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Generate workspace lockfile
         run: |
-          cargo generate-lockfile
+          cargo generate-lockfile --manifest-path Cargo.toml
           cargo metadata --format-version 1 --locked --no-deps
       - uses: actions/upload-artifact@v4
         with:

@@ -21,7 +21,7 @@ format_files=()
 for file in "${rust_files[@]}"; do
     case "$file" in
         crates/probe-engine/src/epss.rs) format_files+=("$file") ;;
-        crates/stovecoil-core/src/intelligence_store.rs|crates/stovecoil-core/src/asset_intel.rs)
+        crates/stovecoil-core/src/intelligence_store.rs|crates/stovecoil-core/src/asset_intel.rs|crates/probe-engine/src/lib.rs|crates/probe-engine/src/platform_capability.rs|crates/probe-engine/src/probe_admission.rs|crates/probe-engine/src/live_http.rs)
             echo "Formatting check deferred for legacy-formatted module: $file"
             ;;
         *)

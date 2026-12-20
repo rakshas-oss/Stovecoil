@@ -31,6 +31,11 @@ pub use crawler_ingest::{
     CRAWLER_OBSERVATION_SCHEMA_VERSION, MAX_CRAWLER_OBSERVATION_BYTES,
     MAX_CRAWLER_OBSERVATIONS,
 };
+mod native_capability_mask;
+pub use native_capability_mask::{
+    translate_native_mask, CanonicalCapability, CapabilityMask, CapabilityView,
+    NativeCapabilityMapping,
+};
 mod platform_capability;
 pub use platform_capability::{
     CapabilityEvidenceState, CapabilityStability, CapabilitySupport, PlatformCapabilityClass,
