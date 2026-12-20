@@ -269,11 +269,13 @@ fn normalize_entry(entry: FeedEntry) -> Result<Option<CyberCentreAdvisory>, Cybe
         CyberCentreAdvisoryType::ControlSystemAdvisory
     } else if serial_number
         .as_deref()
-        .is_some_and(|serial| serial.starts_with("AL")) {
+        .is_some_and(|serial| serial.starts_with("AL"))
+    {
         CyberCentreAdvisoryType::Alert
     } else if serial_number
         .as_deref()
-        .is_some_and(|serial| serial.starts_with("AV")) {
+        .is_some_and(|serial| serial.starts_with("AV"))
+    {
         CyberCentreAdvisoryType::Advisory
     } else {
         CyberCentreAdvisoryType::Other
