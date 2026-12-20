@@ -233,7 +233,7 @@ fn capture_link_attributes(
         let attribute = attribute.map_err(|_| CyberCentreFeedError::MalformedXml)?;
         let key = local_name(attribute.key.as_ref());
         let value = attribute
-            .normalized_value()
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
             .map_err(|_| CyberCentreFeedError::MalformedXml)?;
         match key.as_str() {
             "href" => href = Some(value.into_owned()),
