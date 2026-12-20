@@ -66,10 +66,14 @@ impl CapabilityMask {
     pub const EMPTY: Self = Self(0);
 
     /// Construct from a canonical bit field.
-    pub const fn from_bits(bits: u128) -> Self {\n        Self(bits)\n    }
+    pub const fn from_bits(bits: u128) -> Self {
+        Self(bits)
+    }
 
     /// Return the underlying canonical bit field.
-    pub const fn bits(self) -> u128 {\n        self.0\n    }
+    pub const fn bits(self) -> u128 {
+        self.0
+    }
 
     /// Check whether a canonical capability is present.
     pub const fn contains(self, capability: CanonicalCapability) -> bool {
@@ -132,7 +136,11 @@ pub fn translate_native_mask<'a>(
         Some(CapabilityView {
             capability_id: mapping.canonical.id(),
             class: mapping.class,
-            support: if present {\n                CapabilitySupport::Supported\n            } else {\n                CapabilitySupport::Unsupported\n            },
+            support: if present {
+                CapabilitySupport::Supported
+            } else {
+                CapabilitySupport::Unsupported
+            },
             stability: mapping.stability,
             evidence_state: CapabilityEvidenceState::Observed,
             evidence_ref,
@@ -184,7 +192,8 @@ mod tests {
 
     #[test]
     fn maps_native_bits_without_changing_native_bit_positions() {
-        let translated: Vec<_> =\n            translate_native_mask((1 << 5) | (1 << 12), &LINUX_CPU_MAP, None).collect();
+        let translated: Vec<_> =
+            translate_native_mask((1 << 5) | (1 << 12), &LINUX_CPU_MAP, None).collect();
         assert_eq!(translated.len(), 3);
         assert_eq!(translated[0].capability_id, "cpu.avx2");
         assert_eq!(translated[0].support, CapabilitySupport::Supported);
@@ -197,7 +206,9 @@ mod tests {
     fn borrowed_evidence_survives_translation_until_materialization() {
         let source = String::from("native.cpu.features");
         let translated = translate_native_mask(1 << 5, &LINUX_CPU_MAP, Some(source.as_str()))
-            \n            .next()\n            .unwrap();
+            
+            .next()
+            .unwrap();
         assert_eq!(translated.evidence_ref, Some("native.cpu.features"));
         let owned = translated.into_owned();
         assert_eq!(owned.evidence_ref.as_deref(), Some("native.cpu.features"));
@@ -222,7 +233,9 @@ mod tests {
             class: PlatformCapabilityClass::Cpu,
             stability: CapabilityStability::Stable,
         }];
-        let translated = translate_native_mask(1 << 2, &windows_mapping, None)\n            .next()\n            .unwrap();
+        let translated = translate_native_mask(1 << 2, &windows_mapping, None)
+            .next()
+            .unwrap();
         assert_eq!(translated.capability_id, "cpu.avx2");
     }
 }
