@@ -1,5 +1,5 @@
 //! Offline intake for operator-provided Unity capability evidence.
-use probe_engine::{PlatformCapabilityObservation, MAX_PLATFORM_CAPABILITY_BYTES};
+use probe_engine::{MAX_PLATFORM_CAPABILITY_BYTES, PlatformCapabilityObservation};
 use std::io::Read;
 
 fn validate(input: impl Read) -> Result<PlatformCapabilityObservation, Box<dyn std::error::Error>> {
