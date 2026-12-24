@@ -3,9 +3,17 @@
 ## Current release state
 
 - **Latest published GitHub release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0), published 2026-12-12.
-- **Workspace package version on main:** 0.1.0, declared once in the root `[workspace.package]` section of `Cargo.toml` and inherited by all three workspace crates.
+- **Workspace package version:** 0.2.0 (unreleased candidate), declared in the root `[workspace.package]` section of `Cargo.toml` and inherited by all three workspace crates.
 - **Published package channels:** the GitHub source release is published. Do not infer a crates.io upload or OCI image publication from the GitHub release.
-- **Release status:** no newer version candidate is currently declared by the workspace manifest.
+- **Release status:** v0.2.0 is not tagged or published; the Unity UPM package remains independently versioned at 0.1.0.
+
+## v0.2.0 candidate scope
+
+Development baseline: [`0ba95100`](https://github.com/rakshas-oss/Stovecoil/commit/0ba9510022ab505b1b5e1b6e65e662d4012b209b56d0ecf5a9dc121c5b2d2d1b).
+
+The v0.2.0 candidate includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
+
+The paired YuKKi-OS v6.31.0 and Overhauled v1.20.0 candidates are independent, not workspace dependencies.
 
 ## v0.1.0 published release scope
 
@@ -21,7 +29,7 @@ All three Rust workspace crates inherit one release version from the root worksp
 - `probe-engine`
 - `stovecoil-cli`
 
-A coordinated Stovecoil release updates the root workspace version and the root `Cargo.lock` package entries together. Do not independently bump one crate unless the workspace is intentionally split into separately released packages. The independent versions of Overhauled and YuKKi-OS are not Cargo workspace dependencies and must not be copied into Stovecoil's version fields.
+A coordinated Stovecoil release updates the root workspace version and verifies the generated root `Cargo.lock` package entries together. The current repository does not track Cargo.lock; its Resolve Cargo lockfile workflow generates and validates an artifact for each candidate. Do not claim a checked-in lockfile was refreshed. Do not independently bump one crate unless the workspace is intentionally split into separately released packages. The independent versions of Overhauled and YuKKi-OS are not Cargo workspace dependencies and must not be copied into Stovecoil's version fields.
 
 Use semantic versioning based on the public Rust API, CLI behavior, persisted data formats, and crawler-intake contracts:
 
@@ -45,7 +53,7 @@ Before creating a release tag:
 
 1. Confirm the intended version in the root workspace manifest and all inherited crate metadata.
 2. Run `cargo fmt --all -- --check`, strict Clippy, `cargo test --workspace --locked`, and `cargo package --workspace --no-verify` or the repository's current package-validation equivalent.
-3. Verify `Cargo.lock` is current and workspace package entries match the manifest.
+3. Generate `Cargo.lock` using the existing Resolve Cargo lockfile workflow and verify workspace package entries match the manifest; use the resolved lock for locked validation.
 4. Exercise crawler-source conformance fixtures, bounded queue recovery/replay, operator review and production-HTTP-only inventory promotion.
 5. Exercise authorization preflight, pinned-address enforcement, redirect/proxy restrictions, request/concurrency/rate budgets, cancellation, receipt validation, and durable attempt retrieval.
 6. Validate intelligence-feed bounds, source provenance, stale/indeterminate handling, CPE matching boundaries, and EPSS freshness behavior.
