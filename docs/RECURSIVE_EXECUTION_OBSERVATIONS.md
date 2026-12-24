@@ -67,6 +67,41 @@ YuKKi-OS may consume validated observations as historical evidence when generati
 
 The production HTTP/WASM crawler, NUMA-aware crawler, and Chaos Crawler retain their distinct source identities and semantics. The optional execution profile describes the observed execution associated with a record; it does not merge their collection roles or move their hot paths through Stovecoil.
 
+## Rust intake and emitter interfaces
+
+The opt-in `probe_engine::CrawlerObservationV2` type is separate from
+`CrawlerObservation` (v1). The three producers use the same bounded encoder,
+with the expected source supplied explicitly:
+
+```rust
+let bytes = observation.encode_for_source(CrawlerSource::NumaAware)?;
+let outcome = intake.ingest_numa_aware(&bytes)?;
+```
+
+`CrawlerIntakeV2::new()` also exposes `ingest_production_http` and
+`ingest_chaos`. The encoder and decoder enforce the same source/kind
+matrix as v1. Intake checks raw bytes before deserializing and checks the
+encoded byte limit before retaining anything. Attribute roots are depth one;
+the 64-node limit includes every root and descendant across all stages.
+The decoder rejects unknown properties and enum values, including nested
+fields. No input is truncated.
+
+The runtime requires non-null observed/derived values, a positive measurement
+timestamp for observed values, and a nonblank evidence reference for derived
+values. Unknown values must be null; an unknown parent may have independently
+observed children. Optional non-null fields may be omitted, not explicitly
+set to null (except the nullable envelope endpoint). Field lengths are UTF-8
+byte limits, as in v1.
+
+The in-memory v2 intake retains at most 10,000 records and deduplicates by
+(source, source instance, observation ID) within that intake. It does not
+upgrade or reinterpret v1 records. The existing v1 durable queue, CLI,
+operator-reviewed inventory promotion, and v1 wire type remain unchanged.
+v2 durability, mixed-version identity policy, remote transport and actual
+source-side integration are separate milestones. Evidence references and
+timestamps are retained but their authenticity, freshness, and derivation
+are not independently verified by intake.
+
 ## Conformance
 
 A v2 emitter must provide a fixture that:

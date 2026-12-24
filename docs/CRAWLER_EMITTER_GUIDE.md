@@ -4,7 +4,7 @@ This guide defines how an independently operated crawler can emit Stovecoil obse
 
 ## Wire contract
 
-The canonical Rust type is `probe_engine::CrawlerObservation`. JSON enum values use stable snake_case names. The schema version is currently `1`.
+The canonical Rust type is `probe_engine::CrawlerObservation`. JSON enum values use stable snake_case names. The existing wire type uses schema version `1`; the opt-in recursive execution observation v2 interface is documented in [Recursive execution observations](RECURSIVE_EXECUTION_OBSERVATIONS.md).
 
 Required top-level fields:
 - `schema_version`: integer, exactly `1`;
