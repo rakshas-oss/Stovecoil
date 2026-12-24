@@ -1,0 +1,14 @@
+{
+  "name": "Rakshas.Stovecoil.Tests",
+  "rootNamespace": "Rakshas.Stovecoil.Tests",
+  "references": [
+    "Rakshas.Stovecoil"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ],
+  "autoReferenced": false
+}

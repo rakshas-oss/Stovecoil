@@ -86,3 +86,7 @@ The release passed formatting/lint checks and the complete workspace test suite 
 This project is part of the Rakshas-OSS open-science research program documented in **[the research framework](https://doi.org/10.5281/zenodo.25182194)** (Aditya Muralidhar, version 1.1). The DOI is the canonical scholarly citation; this repository documents the implementation context and its current validation boundaries.
 
 See [docs/RESEARCH_PUBLICATION.md](docs/RESEARCH_PUBLICATION.md) for the project-specific research relationship, scope, and citation guidance. Cite the work using the repository's [CITATION.cff](CITATION.cff).
+
+## Unity SDK (preview)
+
+Local Unity platform capability observations in Stovecoil evidence format. See [installation, usage, and validation instructions](integrations/unity/package/README.md). This optional package does not introduce a Unity dependency into the core runtime.
