@@ -2,6 +2,14 @@
 
 All notable Stovecoil changes are documented here. Release tags are the versioned source of truth.
 
+## [v0.2.0] — unreleased candidate (2026-12-24)
+
+Development baseline: [`0ba95100`](https://github.com/rakshas-oss/Stovecoil/commit/0ba9510022ab505b1b5e1b6e65e662d4012b209b56d0ecf5a9dc121c5b2d2d1b).
+
+The v0.2.0 candidate includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
+
+The root workspace manifest uses 0.2.0; all three crates inherit it. The existing CI workflow generates and verifies a workspace Cargo.lock artifact rather than maintaining a checked-in lockfile. The workspace, Unity package and published release versions are separate. The standard MIT license is unchanged.
+
 ## [v0.1.0] - 2026-12-12
 
 First published release of the authorization-controlled security assessment, asset intelligence, and operator-governed workflow platform.

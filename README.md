@@ -1,6 +1,8 @@
 # Stovecoil
 
-**Release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0) · **Status:** published · **CI:** formatting/lint and Ubuntu/Windows workspace tests passed.
+**Development candidate:** v0.2.0 (unreleased). **Latest published release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0) · v0.1.0 formatting/lint and Ubuntu/Windows workspace tests passed; candidate CI is a separate gate.
+
+Paired development candidates: YuKKi-OS v6.31.0 and Overhauled v1.20.0. Stovecoil remains independent and evidence-only at the crawler/Unity integration boundary.
 
 **Authorization-controlled security assessment platform for adversarial validation, network asset intelligence, provenance-aware discovery, and operator-governed assessment workflows.**
 
@@ -75,6 +77,12 @@ See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler
 
 This project is licensed under the standard MIT License. See [LICENSE](LICENSE) for the complete terms. Copyright (c) 2026 Rakshas-OSS contributors.
 
+## v0.2.0 candidate (unreleased)
+
+The v0.2.0 candidate includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
+
+See [changelog](CHANGELOG.md) and [versioning](docs/VERSIONING.md). No tag or package upload is implied.
+
 ## v0.1.0 release scope
 
 Stovecoil v0.1.0 is the first published release of the authorization-controlled assessment and intelligence platform. It includes bounded intake for the production HTTP/WASM, NUMA-aware, and Chaos Crawler sources; a durable local crawler queue with operator review; a durable operator-curated asset inventory and append-only lifecycle history; NVD, CISA KEV, Canadian Cyber Centre, and EPSS intelligence workflows; and a bounded authorization-first live HTTP assessment foundation.
@@ -89,4 +97,4 @@ See [docs/RESEARCH_PUBLICATION.md](docs/RESEARCH_PUBLICATION.md) for the project
 
 ## Unity SDK (preview)
 
-Local Unity platform capability observations in Stovecoil evidence format. See [installation, usage, and validation instructions](integrations/unity/package/README.md). This optional package does not introduce a Unity dependency into the core runtime.
+The independently versioned Unity 2022.3+ package `com.rakshas.stovecoil` 0.1.0 emits local Unity capability observations in the existing evidence schema. See [installation, usage, and validation instructions](integrations/unity/package/README.md). It does not probe, authorize, promote, schedule or introduce a Unity dependency into the core runtime.
