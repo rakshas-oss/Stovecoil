@@ -1,5 +1,7 @@
 # Stovecoil versioning
 
+> **Plain-language guide:** A version is a distinct release. CI is an automatic software check and a source release is not automatically a package upload or audit. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 ## Current release state
 
 - **Latest published GitHub release:** [v0.2.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0), published 2026-12-24.

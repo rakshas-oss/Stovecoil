@@ -1,5 +1,7 @@
 # Security model and invariants
 
+> **Plain-language guide:** The security model defines boundaries for people, data and systems. Identity, authorization and evidence are separate decisions. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 ## Trust boundaries
 
 - Operator and signed assessment policy: trusted inputs, still validated.

@@ -1,8 +1,10 @@
 # CVE intelligence, asset correlation and assessment proposals
 
+> **Plain-language guide:** CVE means Common Vulnerabilities and Exposures, CPE names products, NVD is the National Vulnerability Database, and CVSS expresses severity. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 ## Intelligence sources
 
-Stovecoil ingests NVD CVE API 2.0 records, enriches them from a bounded CISA Known Exploited Vulnerabilities (KEV) catalog snapshot, and imports the Canadian Centre for Cyber Security (part of CSE) alerts-and-advisories feed. Normalized CVE records retain source provenance, CVSS data, publication/modification timestamps, CPE criteria, version-bound metadata, and explicitly matched Cyber Centre advisory serials and URLs.
+Stovecoil ingests NVD CVE API 2.0 records, enriches them from a bounded CISA Known Exploited Vulnerabilities (KEV) catalog snapshot, and imports the Canadian Centre for Cyber Security (part of Communications Security Establishment Canada, or CSE) alerts-and-advisories feed. Normalized CVE records retain source provenance, CVSS data, publication/modification timestamps, CPE criteria, version-bound metadata, and explicitly matched Cyber Centre advisory serials and URLs.
 
 NVD and CISA clients contact fixed official endpoints. The Cyber Centre client reads the official English Atom/RSS endpoint at `https://www.cyber.gc.ca/api/cccs/rss/v1/get?feed=alerts_advisories&lang=en`. All clients disable redirects and proxy inheritance, use finite timeouts, and reject oversized bodies. NVD requests are serialized with a six-second minimum interval per client, including every page of incremental modification-window retrieval. The Cyber Centre parser caps feed size, entry count and field lengths; accepts only HTTPS links on `cyber.gc.ca` or `www.cyber.gc.ca`; and extracts explicit CVE identifiers from titles and summaries. Advisory URLs and free-text fields are stored as untrusted data and are never fetched or interpreted as instructions.
 

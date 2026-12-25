@@ -1,5 +1,7 @@
 # EPSS ingestion and inventory prioritization
 
+> **Plain-language guide:** Exploit Prediction Scoring System (EPSS) estimates exploitation probability over 30 days. It is not a severity score or proof that an inventoried product is affected. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 Stovecoil imports FIRST EPSS CSV snapshots as a separate, provenance-preserving intelligence sidecar. EPSS is the probability estimate that a CVE will be exploited in the wild in the next 30 days; the percentile is a separate relative ranking signal. Neither is a finding that an inventoried asset is affected.
 
 ## Import
