@@ -1,8 +1,8 @@
 # Stovecoil
 
-**Development candidate:** v0.2.0 (unreleased). **Latest published release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0) · v0.1.0 formatting/lint and Ubuntu/Windows workspace tests passed; candidate CI is a separate gate.
+**Latest published release:** [v0.2.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0) · Published 2026-12-24 UTC. **Current release branch:** [`release/v0.2.0`](https://github.com/rakshas-oss/Stovecoil/tree/release/v0.2.0), initialized at the published source. [Working factors and qualification boundaries](docs/VERSIONING.md#v020-published-scope).
 
-Paired development candidates: YuKKi-OS v6.31.0 and Overhauled v1.20.0. Stovecoil remains independent and evidence-only at the crawler/Unity integration boundary.
+Paired independent releases: [YuKKi-OS v6.31.0](https://github.com/rakshas-oss/YuKKi-OS/releases/tag/v6.31.0) and [Overhauled v1.20.0](https://github.com/rakshas-oss/overhauled/releases/tag/v1.20.0). Stovecoil remains independent and evidence-only at the crawler/Unity integration boundary.
 
 **Authorization-controlled security assessment platform for adversarial validation, network asset intelligence, provenance-aware discovery, and operator-governed assessment workflows.**
 
@@ -77,9 +77,9 @@ See [Live network probing authorization](docs/LIVE_NETWORK_PROBING.md), [Crawler
 
 This project is licensed under the standard MIT License. See [LICENSE](LICENSE) for the complete terms. Copyright (c) 2026 Rakshas-OSS contributors.
 
-## v0.2.0 candidate (unreleased)
+## v0.2.0 published scope
 
-The v0.2.0 candidate includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
+The v0.2.0 release includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
 
 See [changelog](CHANGELOG.md) and [versioning](docs/VERSIONING.md). No tag or package upload is implied.
 
