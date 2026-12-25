@@ -1,10 +1,19 @@
 # Open-science research publication
 
-**Canonical DOI:** [https://doi.org/10.5281/zenodo.25182194](https://doi.org/10.5281/zenodo.25182194)  
-**Title:** Deterministic Chaos-Assisted Scheduling, Distributed Observation-to-Computation, and Governed Autonomous Infrastructure: An Open-Science Research Framework  
-**Author:** Aditya Muralidhar  
-**Version:** 1.1  
-**Publication date:** 2026-12-14
+- **Research program, all-versions DOI:** [10.5281/zenodo.25182194](https://doi.org/10.5281/zenodo.25182194)
+- **Latest version DOI:** [10.5281/zenodo.25617431](https://doi.org/10.5281/zenodo.25617431)
+- **Author:** Aditya Muralidhar
+- **Published version:** 1.2, 25 December 2026 (UTC)
+
+## Publications and version history
+
+| Publication | Exact published version | Earlier / all-versions DOI |
+| --- | --- | --- |
+| Deterministic chaos-assisted scheduling, distributed observation to computation, and governed autonomous infrastructure | v1.2 · [10.5281/zenodo.25617431](https://doi.org/10.5281/zenodo.25617431) | Original record [10.5281/zenodo.25182195](https://doi.org/10.5281/zenodo.25182195); all versions [10.5281/zenodo.25182194](https://doi.org/10.5281/zenodo.25182194) |
+| Architectural Review and Reproducibility Assessment of the Rakshas-OSS Research Program | v1.1 · [10.5281/zenodo.25617446](https://doi.org/10.5281/zenodo.25617446) | v1.0 [10.5281/zenodo.25461150](https://doi.org/10.5281/zenodo.25461150); all versions [10.5281/zenodo.25461149](https://doi.org/10.5281/zenodo.25461149) |
+| The Conductor and the Fault Lines: A Security Assessment of Networked Computing, Quality of Service, and Industrial Control Boundaries | v1.0 · [10.5281/zenodo.25621517](https://doi.org/10.5281/zenodo.25621517) | Separate research note; no earlier edition cited |
+
+All three current records were published 25 December 2026 under CC BY 4.0. The two revised records preserve their earlier PDF files and version histories. These are scholarly research records, not software release identifiers.
 
 ## Relationship to this repository
 
@@ -28,6 +37,10 @@ The manuscript distinguishes implemented foundations, proposed integrations, and
 
 ## Citation
 
-Aditya Muralidhar. *Deterministic Chaos-Assisted Scheduling, Distributed Observation-to-Computation, and Governed Autonomous Infrastructure: An Open-Science Research Framework*. Version 1.1, 14 December 2026. [https://doi.org/10.5281/zenodo.25182194](https://doi.org/10.5281/zenodo.25182194).
+- Muralidhar, A. (2026). *Deterministic chaos-assisted scheduling, distributed observation to computation, and governed autonomous infrastructure.* Version 1.2. Zenodo. [10.5281/zenodo.25617431](https://doi.org/10.5281/zenodo.25617431).
+- Muralidhar, A. (2026). *Architectural Review and Reproducibility Assessment of the Rakshas-OSS Research Program*. Version 1.1. Zenodo. [10.5281/zenodo.25617446](https://doi.org/10.5281/zenodo.25617446).
+- Muralidhar, A. (2026). *The Conductor and the Fault Lines: A Security Assessment of Networked Computing, Quality of Service, and Industrial Control Boundaries*. Version 1.0. Zenodo. [10.5281/zenodo.25621517](https://doi.org/10.5281/zenodo.25621517).
 
-For machine-readable citation metadata, see the repository-root CITATION.cff.
+Cite the exact version DOI for reproducibility; use the all-versions DOI when referring to the evolving work. The security paper is an author-prepared, read-only threat model and defensive research agenda, not a certified audit, live industrial assessment, or vulnerability disclosure.
+
+The repository-root [CITATION.cff](../CITATION.cff) identifies the software separately and supplies the research program as the preferred scholarly citation.

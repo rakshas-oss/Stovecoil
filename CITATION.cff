@@ -1,11 +1,28 @@
 cff-version: 1.2.0
-message: "If you use this research framework or build on its research program, please cite this work."
-title: "Deterministic Chaos-Assisted Scheduling, Distributed Observation-to-Computation, and Governed Autonomous Infrastructure: An Open-Science Research Framework"
+message: For the research framework, cite the preferred publication below. Cite the exact
+  GitHub release/tag when referencing a specific software version. Related publications are
+  listed in docs/RESEARCH_PUBLICATION.md.
+title: Stovecoil
 authors:
+- name: Rakshas-OSS contributors
+repository-code: https://github.com/rakshas-oss/Stovecoil
+type: software
+preferred-citation:
+  type: article
+  title: Deterministic chaos-assisted scheduling, distributed observation to computation,
+    and governed autonomous infrastructure.
+  authors:
   - family-names: Muralidhar
     given-names: Aditya
-doi: "10.5281/zenodo.25182194"
-url: "https://doi.org/10.5281/zenodo.25182194"
-version: "1.1"
-date-released: 2026-12-14
-type: article
+  doi: 10.5281/zenodo.25617431
+  url: https://doi.org/10.5281/zenodo.25617431
+  version: '1.2'
+  date-published: '2026-12-25'
+  publisher:
+    name: Zenodo
+  identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25182194
+    description: All-versions DOI for the research program
+  notes: Author-prepared research synthesis and experimental framework; not peer reviewed.
+    Not a software release DOI.
