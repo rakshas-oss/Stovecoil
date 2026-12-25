@@ -1,5 +1,7 @@
 # Platform capability evidence
 
+> **Plain-language guide:** CPU, GPU and NPU are kinds of processors. A capability observation may be useful evidence, but it is not physical attestation or permission to execute. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 ## Purpose
 
 Stovecoil records normalized, versioned observations from platform-specific adapters so heterogeneous nodes can be compared without embedding OS discovery code in YuKKi-OS or Overhauled. This is an evidence contract, not the runtime registry, capability authority, scheduler, or admission controller.

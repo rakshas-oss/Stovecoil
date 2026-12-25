@@ -1,5 +1,7 @@
 # Crawler interoperability
 
+> **Plain-language guide:** HTTP is the web protocol, WASM is WebAssembly and NUMA describes memory locality. The three crawler identities stay distinct. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 **Status:** bounded Stovecoil-side intake, durable local queue, and local operator review commands are implemented. Source-side emitters and remote ingestion remain separate work.
 
 ## Design

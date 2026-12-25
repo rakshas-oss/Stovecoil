@@ -1,5 +1,7 @@
 # Recursive execution observations (crawler envelope v2)
 
+> **Plain-language guide:** An observation is an evidence record, not a command. ABI means how compiled code exchanges data; CPU/GPU/NPU are processor types. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 ## Purpose
 
 Stovecoil remains an observation and evidence system. Version 2 can preserve a hierarchical description of an execution that actually occurred, including nested encoder, processing, transport, placement, and runtime attributes. It does **not** invent schedules, generate alternatives, choose a backend, or direct execution.

@@ -1,5 +1,7 @@
 # Operator Asset Inventory
 
+> **Plain-language guide:** An asset is a reviewed record of a system or product. CPE identifies its product/version; inventory membership does not authorize assessment. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 Stovecoil's asset inventory is a durable, operator-curated record set built from observations that have already passed the crawler queue's review gate.
 
 It is intentionally separate from crawler intake, vulnerability intelligence, and assessment authorization.

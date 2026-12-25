@@ -1,5 +1,7 @@
 # Live network probing: authorization contract
 
+> **Plain-language guide:** HTTP is a web protocol; DNS resolves names to addresses. The documented workflow concerns explicitly authorized, bounded assessment only, not unrestricted scanning. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 Live probing is a primary Stovecoil capability. The first live tier is intentionally low-impact HTTP/HTTPS discovery and configuration inspection. Synthetic fixtures remain the deterministic test backend; they are not a substitute for the live product path.
 
 ## Authorization model

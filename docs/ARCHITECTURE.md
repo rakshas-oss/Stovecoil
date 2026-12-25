@@ -1,5 +1,7 @@
 # Architecture
 
+> **Plain-language guide:** The platform collects information, validates boundaries and records evidence. A vulnerability identifier (CVE) or product identifier (CPE) never grants assessment authority. See the [glossary of abbreviations and terms](GLOSSARY.md).
+
 Stovecoil is an authorization-controlled security assessment platform. It owns policy, provenance, asset intelligence, vulnerability intelligence, operator review, and bounded assessment orchestration. It does not own the execution engines or schedulers of the independent crawler and runtime projects.
 
 ## Component ownership
