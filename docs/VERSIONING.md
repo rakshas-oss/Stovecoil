@@ -2,18 +2,32 @@
 
 ## Current release state
 
-- **Latest published GitHub release:** [v0.1.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.1.0), published 2026-12-12.
-- **Workspace package version:** 0.2.0 (unreleased candidate), declared in the root `[workspace.package]` section of `Cargo.toml` and inherited by all three workspace crates.
+- **Latest published GitHub release:** [v0.2.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0), published 2026-12-24.
+- **Workspace package version:** 0.2.0 (published), declared in the root `[workspace.package]` section of `Cargo.toml` and inherited by all three workspace crates.
 - **Published package channels:** the GitHub source release is published. Do not infer a crates.io upload or OCI image publication from the GitHub release.
-- **Release status:** v0.2.0 is not tagged or published; the Unity UPM package remains independently versioned at 0.1.0.
+- **Release status:** v0.2.0 is tagged and published; the Unity UPM package remains independently versioned at 0.1.0.
 
-## v0.2.0 candidate scope
+## Branch and release baseline
+
+- **Published source:** [`v0.2.0`](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0) ([`98e2270dd689`](https://github.com/rakshas-oss/Stovecoil/commit/98e2270dd689b2a877d4350fe001bdfb4b8267ea5a91ce1412a6257b31703ef8)).
+- **Release branch:** [`release/v0.2.0`](https://github.com/rakshas-oss/Stovecoil/tree/release/v0.2.0) — initialized at the exact published source commit.
+- **Development branch:** [`main`](https://github.com/rakshas-oss/Stovecoil/tree/main) — may contain later fixes; not itself a released baseline.
+
+Use the immutable tag for reproducible checkouts and citations. The release branch starts at the exact published commit and is available for release-specific maintenance; `main` remains the integration branch. Older releases remain accessible by tag and need no extra branch unless maintenance warrants one.
+
+## v0.2.0 published scope
 
 Development baseline: [`0ba95100`](https://github.com/rakshas-oss/Stovecoil/commit/0ba9510022ab505b1b5e1b6e65e662d4012b209b56d0ecf5a9dc121c5b2d2d1b).
 
-The v0.2.0 candidate includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
+The v0.2.0 release includes bounded recursive execution observation v2 and source-emitter interfaces ([#61](https://github.com/rakshas-oss/Stovecoil/pull/61), [#76](https://github.com/rakshas-oss/Stovecoil/pull/76)), bounded platform capability evidence ([#71](https://github.com/rakshas-oss/Stovecoil/pull/71)), and borrowed native capability mask translation ([#72](https://github.com/rakshas-oss/Stovecoil/pull/72)). The opt-in Unity package `com.rakshas.stovecoil` 0.1.0 ([#77](https://github.com/rakshas-oss/Stovecoil/pull/77)) emits local compute-shader capability observations and supplies Rust schema-validation fixtures. Unity reports are evidence only, not attestation, asset promotion, authorization, live assessment dispatch, or scheduling eligibility. Existing v1 intake remains supported; Unity Editor/player qualification and independent security review remain outstanding.
 
-The paired YuKKi-OS v6.31.0 and Overhauled v1.20.0 candidates are independent, not workspace dependencies.
+The paired YuKKi-OS v6.31.0 and Overhauled v1.20.0 releases are independent, not workspace dependencies.
+
+| Working factor | In release | Evidence boundary |
+|---|---|---|
+| Observation intake | Bounded v2 envelope and source emitters; v1 compatibility | v2 in-memory only; it does not promote, authorize or dispatch |
+| Capability evidence | Native capability masks and opt-in Unity observations | Evidence only, not device attestation or scheduling authority |
+| Qualification | [Linux/Windows workspace tests and formatting/lint](https://github.com/rakshas-oss/Stovecoil/actions/runs/51679193808) passed; [RustSec](https://github.com/rakshas-oss/Stovecoil/actions/runs/51679193890) passed | No independent security audit, live-assessment production readiness or Unity Editor qualification |
 
 ## v0.1.0 published release scope
 
@@ -62,4 +76,5 @@ Before creating a release tag:
 
 ## Release history
 
+- **v0.2.0** — published 2026-12-24; bounded v2 evidence and opt-in Unity capability observations.
 - **v0.1.0** — published 2026-12-12; first authorization-controlled assessment and intelligence platform release. See [CHANGELOG.md](../CHANGELOG.md).
