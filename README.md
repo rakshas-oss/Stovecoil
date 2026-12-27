@@ -12,6 +12,14 @@ Stovecoil is a Rust-first platform for managing controlled security assessment f
 
 Stovecoil is designed for adversarial operating conditions, but it is not an unrestricted or autonomous scanning system. Discovery and intelligence help operators understand assets and prioritize review; they do not grant permission to probe. Live assessment requires a separate, explicit authorization decision, bounded request scope, pinned target addresses, resource limits, and cancellation.
 
+## Related Rakshas-OSS projects
+
+- [YuKKi-OS](https://github.com/rakshas-oss/YuKKi-OS) — distributed control plane and crawler runtime; a source of supported observations, not a dependency of Stovecoil.
+- [Overhauled](https://github.com/rakshas-oss/overhauled) — separate broker and heterogeneous compute runtime; reports execution and backend outcomes rather than owning Stovecoil's evidence or authorization policy.
+- [Kovert](https://github.com/rakshas-oss/Kovert) — hardware topology and provenance research blueprint; any direct evidence exchange is a proposed integration, not an implemented connector.
+
+Each project has its own releases, license and qualification boundaries. Links describe roles and documented integration surfaces, not automatic runtime dependencies.
+
 ## Start here: guided setup
 
 From this repository's checkout, with Python 3.8+ and the existing build tools installed:
