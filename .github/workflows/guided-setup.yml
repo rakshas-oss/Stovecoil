@@ -1,0 +1,26 @@
+name: Guided setup planner
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  setup-planner:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python scripts/test_setup.py
+      - run: python scripts/setup.py --dry-run
