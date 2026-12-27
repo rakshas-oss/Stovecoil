@@ -12,6 +12,18 @@ Stovecoil is a Rust-first platform for managing controlled security assessment f
 
 Stovecoil is designed for adversarial operating conditions, but it is not an unrestricted or autonomous scanning system. Discovery and intelligence help operators understand assets and prioritize review; they do not grant permission to probe. Live assessment requires a separate, explicit authorization decision, bounded request scope, pinned target addresses, resource limits, and cancellation.
 
+## Start here: guided setup
+
+From this repository's checkout, with Python 3.8+ and the existing build tools installed:
+
+```sh
+python3 scripts/setup.py               # recommended local build
+python3 scripts/setup.py --advanced    # smart, host-aware option polls
+python3 scripts/setup.py --dry-run     # preview without building
+```
+
+On Windows use `py -3` or `python`. The setup does not start services or change runtime security policy. [Setup and advanced profiles](docs/SETUP.md) · use `--list` for scriptable profile names. Native build and deployment instructions remain supported.
+
 ## Current implementation status
 
 The repository contains the policy foundation, deterministic synthetic runner, and an initial asynchronous HTTP(S) transport primitive for explicitly authorized HEAD and bounded GET requests. The transport pins DNS resolution to operator-approved addresses, disables proxies and automatic redirects, verifies TLS against the original hostname, and caps response reads. The probe engine now includes an opt-in per-assessment admission scheduler that enforces aggregate request, concurrency and request-start rate limits, bounds pending reservations by the finite request budget, and propagates cancellation to waiting and in-flight futures. The live transport has local HTTP integration fixtures for bounded GET evidence, redirect rejection, pinned-address rejection, in-flight cancellation, and aggregate request-start pacing. Completed probes can be converted into versioned receipts bound to a SHA-256 fingerprint of the exact authorization snapshot; receipt validation checks identity, authorization, target, timestamps, response bounds, and pinned candidate addresses. Receipts explicitly do not claim the actual peer socket address or provide a digital signature. The probe engine includes a durable `LiveAssessmentCoordinator` and bounded batch API: it preflights every caller-supplied request and pinned address before starting any attempt, dispatches sequentially through the existing aggregate scheduler, reports progress, supports cancellation, and exposes durable attempt/receipt retrieval. The local assessment store retains lifecycle state, sequenced audit events, and terminal attempt records. It is single-host storage, not a tamper-proof or distributed audit service. Live assessment is not production-ready; independent security review and deployment qualification remain outstanding.
@@ -47,6 +59,11 @@ Stovecoil does not authorize arbitrary internet scanning, credential attacks, pe
 ```sh
 cargo test --workspace
 cargo run -p stovecoil-cli -- demo
+```
+
+The following are explicit operator workflows, not part of setup. Review the linked policy and authorization boundaries before using them:
+
+```sh
 cargo run -p stovecoil-cli -- sync-once --store ./state/intelligence.json --bootstrap-start 2026-12-04T00:00:00Z
 cargo run -p stovecoil-cli -- sync --store ./state/intelligence.json --interval-seconds 3600
 cargo run -p stovecoil-cli -- crawler-list --queue ./state/crawler.json
