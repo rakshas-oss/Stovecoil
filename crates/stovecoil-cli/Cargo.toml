@@ -11,6 +11,7 @@ stovecoil-core = { path = "../stovecoil-core" }
 probe-engine = { path = "../probe-engine" }
 tokio.workspace = true
 time.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

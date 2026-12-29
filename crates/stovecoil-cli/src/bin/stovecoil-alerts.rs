@@ -12,17 +12,26 @@ const MAX_ROWS: usize = 100;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let [flag, inventory, intelligence, directory] = args.as_slice() {
+        if flag == "--yukki" {
+            let directory = Path::new(directory);
+            let result = collect(Path::new(inventory), Path::new(intelligence));
+            publish(directory, result.as_deref().ok())?;
+            result?;
+            return Ok(());
+        }
+    }
     let [inventory, intelligence] = args.as_slice() else {
         return Err("usage: stovecoil-alerts INVENTORY.json INTELLIGENCE.json".into());
     };
-    let report = collect(Path::new(inventory), Path::new(intelligence))?;
+    let report = digest(&collect(Path::new(inventory), Path::new(intelligence))?);
     let mut out = io::stdout().lock();
     out.write_all(report.as_bytes())?;
     out.flush()?;
     Ok(())
 }
 
-fn collect(inventory: &Path, intelligence: &Path) -> Result<String, Box<dyn Error>> {
+fn collect(inventory: &Path, intelligence: &Path) -> Result<Vec<AssetCveMatch>, Box<dyn Error>> {
     // Store::open can initialize new stores. Never treat a typo as a clean result.
     for path in [inventory, intelligence] {
         if !path.is_file() || path.metadata()?.len() == 0 {
@@ -44,7 +53,55 @@ fn collect(inventory: &Path, intelligence: &Path) -> Result<String, Box<dyn Erro
     check_limit(assets.len(), snapshot.cve_records.len())?;
     let records: Vec<_> = snapshot.cve_records.values().cloned().collect();
     let plan = build_assessment_plan("admin-alerts", &records, &assets, &[]);
-    Ok(digest(&plan.matches))
+    Ok(plan.matches)
+}
+
+fn topology(matches: Option<&[AssetCveMatch]>, generated: u64) -> serde_json::Value {
+    let mut seen = BTreeSet::new();
+    let mut rows = Vec::new();
+    for m in matches.unwrap_or_default() {
+        if m.status != AssetMatchStatus::Affected || !seen.insert((&m.asset_id, &m.cve_id)) {
+            continue;
+        }
+        if seen.len() <= MAX_ROWS {
+            rows.push(serde_json::json!({
+                "target": m.target_id, "asset": m.asset_id,
+                "cve": m.cve_id, "priority": m.priority
+            }));
+        }
+    }
+    serde_json::json!({
+        "schema": "stovecoil.alerts.v1", "generated": generated,
+        "ok": matches.is_some(), "total": seen.len(), "rows": rows
+    })
+}
+
+fn publish(directory: &Path, matches: Option<&[AssetCveMatch]>) -> Result<(), Box<dyn Error>> {
+    use std::fs::{self, OpenOptions};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?;
+    let data = serde_json::to_vec(&topology(matches, now.as_secs()))?;
+    if data.len() > 262_144 {
+        return Err("alert snapshot exceeds 256 KiB".into());
+    }
+    let tmp = directory.join(format!(".alerts-{}-{}", std::process::id(), now.as_nanos()));
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(&tmp)?;
+    let written = file.write_all(&data).and_then(|()| file.sync_all());
+    drop(file);
+    let target = directory.join("stovecoil-alerts.json");
+    if let Err(error) = written.and_then(|()| fs::rename(&tmp, target)) {
+        let _ = fs::remove_file(tmp);
+        return Err(error.into());
+    }
+    Ok(())
 }
 
 fn check_limit(assets: usize, records: usize) -> Result<(), &'static str> {
@@ -99,6 +156,20 @@ mod tests {
             priority: 91,
             status,
         }
+    }
+
+    #[test]
+    fn topology_distinguishes_failure_and_clear() {
+        assert_eq!(topology(None, 1)["ok"], false);
+        assert_eq!(topology(Some(&[]), 1)["ok"], true);
+        let items = [
+            finding(AssetMatchStatus::NotAffected),
+            finding(AssetMatchStatus::Affected),
+            finding(AssetMatchStatus::Affected),
+        ];
+        let value = topology(Some(&items), 1);
+        assert_eq!(value["total"], 1);
+        assert_eq!(value["rows"][0]["target"], "rack\n2");
     }
 
     #[test]

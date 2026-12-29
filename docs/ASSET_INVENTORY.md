@@ -117,6 +117,22 @@ cargo run -p stovecoil-cli -- inventory-triage \
 - No automatic deletion, age-based compaction, off-host replication, encryption, or tamper-evident signing is implemented.
 - Windows filesystem replacement and power-loss behavior still require deployment-specific qualification.
 
+### YuKKi browser topology
+
+On the same machine, create a private directory accessible only to the administrator. Run this after each successful inventory or intelligence update and at least hourly. The final argument must be an existing directory reserved for alerts.
+
+```sh
+mkdir -p "$HOME/.stovecoil-alerts"
+chmod 700 "$HOME/.stovecoil-alerts"
+./target/release/stovecoil-alerts --yukki ./state/inventory.json ./state/intelligence.json "$HOME/.stovecoil-alerts"
+export YUKKI_STOVECOIL_ALERTS="$HOME/.stovecoil-alerts/stovecoil-alerts.json"
+yukki-browser
+```
+
+Open **Alerts** in a YuKKi browser build with topology support. The map connects assessment targets to inventory assets and matched CVEs. It shows the 100 highest-priority pairs and reports any omitted count. Edges represent inventory relationships, not network routes. Keep the file private. Any local writer with access can alter its contents.
+
+The publisher atomically replaces one JSON file, including on clear or failed triage. Monitor nonzero exits separately. A failed write can leave the previous snapshot visible until it expires after 24 hours. Report time indicates when triage ran, independent of feed age. No scheduler is installed automatically.
+
 ## Triage semantics
 
 The triage command uses the existing conservative CPE correlation implementation and the CVE records in the selected intelligence snapshot.
