@@ -2,9 +2,9 @@
 
 > **Plain-language guide:** Start with the difference between a vulnerability identifier (CVE), a product identifier (CPE), a severity score (CVSS), the known-exploited catalog (KEV) and an exploitation probability estimate (EPSS). None establishes authorization to assess a target. See the [glossary of abbreviations and terms](docs/GLOSSARY.md).
 
-**Latest published release:** [v0.2.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0) · Published 2026-12-24 UTC. **Current release branch:** [`release/v0.2.0`](https://github.com/rakshas-oss/Stovecoil/tree/release/v0.2.0), initialized at the published source. [Working factors and qualification boundaries](docs/VERSIONING.md#v020-published-scope).
+**Source release** · [v0.3.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.3.0) · [Release notes](docs/RELEASE_NOTES_v0.3.0.md) · [Administrator setup](docs/ASSET_INVENTORY.md#yukki-browser-topology)
 
-Paired independent releases: [YuKKi-OS v6.31.0](https://github.com/rakshas-oss/YuKKi-OS/releases/tag/v6.31.0) and [Overhauled v1.20.0](https://github.com/rakshas-oss/overhauled/releases/tag/v1.20.0). Stovecoil remains independent and evidence-only at the crawler/Unity integration boundary.
+Use [YuKKi-OS v6.35.0](https://github.com/rakshas-oss/YuKKi-OS/releases/tag/v6.35.0) to explore local alerts by target, asset and CVE. Stovecoil can also generate a text digest independently.
 
 **Authorization-controlled security assessment platform for adversarial validation, network asset intelligence, provenance-aware discovery, and operator-governed assessment workflows.**
 

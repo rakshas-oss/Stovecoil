@@ -4,18 +4,11 @@
 
 ## Current release state
 
-- **Latest published GitHub release:** [v0.2.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0), published 2026-12-24.
-- **Workspace package version:** 0.2.0 (published), declared in the root `[workspace.package]` section of `Cargo.toml` and inherited by all three workspace crates.
-- **Published package channels:** the GitHub source release is published. Do not infer a crates.io upload or OCI image publication from the GitHub release.
-- **Release status:** v0.2.0 is tagged and published; the Unity UPM package remains independently versioned at 0.1.0.
+The [v0.3.0](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.3.0) source release adds [administrator alerts](RELEASE_NOTES_v0.3.0.md) for [YuKKi-OS v6.35.0](https://github.com/rakshas-oss/YuKKi-OS/releases/tag/v6.35.0). All three crates inherit version 0.3.0 from the workspace manifest. Unity remains at 0.1.0. Registry and image publication are separate.
 
 ## Branch and release baseline
 
-- **Published source:** [`v0.2.0`](https://github.com/rakshas-oss/Stovecoil/releases/tag/v0.2.0) ([`98e2270dd689`](https://github.com/rakshas-oss/Stovecoil/commit/98e2270dd689b2a877d4350fe001bdfb4b8267ea5a91ce1412a6257b31703ef8)).
-- **Release branch:** [`release/v0.2.0`](https://github.com/rakshas-oss/Stovecoil/tree/release/v0.2.0) — initialized at the exact published source commit.
-- **Development branch:** [`main`](https://github.com/rakshas-oss/Stovecoil/tree/main) — may contain later fixes; not itself a released baseline.
-
-Use the immutable tag for reproducible checkouts and citations. The release branch starts at the exact published commit and is available for release-specific maintenance; `main` remains the integration branch. Older releases remain accessible by tag and need no extra branch unless maintenance warrants one.
+Use the release tag for reproducible builds. The main branch can advance independently. The earlier [v0.2.0 maintenance branch](https://github.com/rakshas-oss/Stovecoil/tree/release/v0.2.0) remains separate.
 
 ## v0.2.0 published scope
 
@@ -78,5 +71,6 @@ Before creating a release tag:
 
 ## Release history
 
+- **v0.3.0** — local alert topology and administrator digest.
 - **v0.2.0** — published 2026-12-24; bounded v2 evidence and opt-in Unity capability observations.
 - **v0.1.0** — published 2026-12-12; first authorization-controlled assessment and intelligence platform release. See [CHANGELOG.md](../CHANGELOG.md).

@@ -129,7 +129,7 @@ export YUKKI_STOVECOIL_ALERTS="$HOME/.stovecoil-alerts/stovecoil-alerts.json"
 yukki-browser
 ```
 
-Open **Alerts** in a YuKKi browser build with topology support. The map connects assessment targets to inventory assets and matched CVEs. It shows the 100 highest-priority pairs and reports any omitted count. Edges represent inventory relationships, not network routes. Keep the file private. Any local writer with access can alter its contents.
+Open **Alerts** in [YuKKi-OS v6.35.0](https://github.com/rakshas-oss/YuKKi-OS/releases/tag/v6.35.0)’s native browser. The map connects assessment targets to inventory assets and matched CVEs. It shows the 100 highest-priority pairs and reports any omitted count. Edges represent inventory relationships, not network routes. Keep the file private. Any local writer with access can alter its contents.
 
 The publisher atomically replaces one JSON file, including on clear or failed triage. Monitor nonzero exits separately. A failed write can leave the previous snapshot visible until it expires after 24 hours. Report time indicates when triage ran, independent of feed age. No scheduler is installed automatically.
 
@@ -172,7 +172,7 @@ Cron sends command output through the host mail service. Verify mail routing wit
 
 The inventory is intentionally conservative and operator-curated. It does not yet provide multi-host transactions, merge workflows, automatic product/version extraction, continuous asset synchronization, signed inventory attestations, or tamper-evident event signing. Lifecycle history is append-only within the local snapshot, but it is not cryptographically tamper-evident or independently replicated.
 
-## Release status: v0.1.0
+## Inventory history in v0.1.0
 
 The v0.1.0 release includes the local durable inventory, exclusive writer locking, bounded atomic snapshots, production-HTTP-only reviewed import, explicit operator-supplied CPE 2.3 and criticality, stable source-identity deduplication, and append-only reconfirm/change/retire/reactivate lifecycle events. Inventory schema v2 reads v1 snapshots and upgrades on the next write.
 
