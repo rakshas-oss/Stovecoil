@@ -118,6 +118,8 @@ The release passed formatting/lint checks and the complete workspace test suite 
  
 ## Open-science research publication
 
+Read the [Rakshas-OSS research abstract](https://github.com/rakshas-oss/YuKKi-OS/blob/main/docs/RESEARCH_ABSTRACT.md) for Stovecoil’s role in managing security observations and links to the three papers on Zenodo.
+
 This project is part of Aditya Muralidhar's Rakshas-OSS open-science research program. Cite the exact publication version when referencing a specific manuscript.
 
 - **Research Program, v1.2** — [10.5281/zenodo.25617431](https://doi.org/10.5281/zenodo.25617431) ([all versions](https://doi.org/10.5281/zenodo.25182194)).
