@@ -42,6 +42,8 @@ The vulnerability intelligence layer ingests NVD Common Vulnerabilities and Expo
 
 ## Core capabilities
 
+- **[Administrator alerts](docs/ASSET_INVENTORY.md#administrator-alerts)** — schedule an email digest of active nodes with affected CVE matches, ordered by review priority.
+
 - **Authorization and assessment policy:** keep target selection, permitted methods and paths, resource budgets, and live execution behind explicit operator-approved scope.
 - **Network asset intelligence:** retain approved production HTTP discoveries in a durable, operator-curated inventory with source provenance, verified CPE 2.3 identities, and explicit criticality.
 - **Vulnerability intelligence:** reconcile NVD, CISA KEV, and Canadian Cyber Centre advisories to support prioritization and operator review.

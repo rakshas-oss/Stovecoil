@@ -129,6 +129,29 @@ The triage command uses the existing conservative CPE correlation implementation
 
 Triage is read-only. It does not resolve DNS, contact an asset, create a network authorization, generate live probe requests, or dispatch an assessment. A later assessment requires independent operator target selection and a valid authorization manifest.
 
+## Administrator alerts
+
+Build the alert command once and preview it locally with the same snapshots used by `inventory-triage`.
+
+```sh
+cargo build --release -p stovecoil-cli --bin stovecoil-alerts
+./target/release/stovecoil-alerts ./state/inventory.json ./state/intelligence.json
+```
+
+For scheduled email on a host with mail-enabled cron, install the binary in a trusted directory and add these lines to the inventory operator's crontab. Replace the address and paths first. Use a restricted administrator mailbox because the digest contains internal identifiers.
+
+```cron
+MAILTO=admin@example.invalid
+15 7 * * * /usr/local/bin/stovecoil-alerts /var/lib/stovecoil/inventory.json /var/lib/stovecoil/intelligence.json
+```
+
+Cron sends command output through the host mail service. Verify mail routing with a harmless test message before relying on it. Schedule the run after intelligence sync finishes. The command reads local snapshots and does not check freshness, refresh feeds or contact nodes.
+
+- Each run reports only active assets with an `affected` match. It lists each asset/CVE pair once, highest review priority first. Unresolved matches stay visible in `inventory-triage`.
+- The digest includes the total and up to 100 rows. Unresolved affected findings repeat on each scheduled run. A quiet successful run means no affected matches in the supplied data.
+- Missing inputs, an empty CVE collection, lock errors and workloads above 100,000 comparisons produce an error and nonzero exit. Cron can also mail these diagnostics. Monitor scheduler and mail failures separately.
+- Without cron, route standard output to your existing notification service and handle standard error separately. The binary has no built-in mail transport.
+
 ## Current limitations
 
 The inventory is intentionally conservative and operator-curated. It does not yet provide multi-host transactions, merge workflows, automatic product/version extraction, continuous asset synchronization, signed inventory attestations, or tamper-evident event signing. Lifecycle history is append-only within the local snapshot, but it is not cryptographically tamper-evident or independently replicated.

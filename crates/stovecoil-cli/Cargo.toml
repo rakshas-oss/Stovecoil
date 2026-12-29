@@ -1,5 +1,6 @@
 [package]
 name = "stovecoil-cli"
+default-run = "stovecoil-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
