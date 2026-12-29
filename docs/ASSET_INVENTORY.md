@@ -117,6 +117,22 @@ cargo run -p stovecoil-cli -- inventory-triage \
 - No automatic deletion, age-based compaction, off-host replication, encryption, or tamper-evident signing is implemented.
 - Windows filesystem replacement and power-loss behavior still require deployment-specific qualification.
 
+### YuKKi browser topology
+
+On the same machine, create a private directory accessible only to the administrator. Run this after each successful inventory or intelligence update and at least hourly. The final argument must be an existing directory reserved for alerts.
+
+```sh
+mkdir -p "$HOME/.stovecoil-alerts"
+chmod 700 "$HOME/.stovecoil-alerts"
+./target/release/stovecoil-alerts --yukki ./state/inventory.json ./state/intelligence.json "$HOME/.stovecoil-alerts"
+export YUKKI_STOVECOIL_ALERTS="$HOME/.stovecoil-alerts/stovecoil-alerts.json"
+yukki-browser
+```
+
+Open **Alerts** in a YuKKi browser build with topology support. The map connects assessment targets to inventory assets and matched CVEs. It shows the 100 highest-priority pairs and reports any omitted count. Edges represent inventory relationships, not network routes. Keep the file private. Any local writer with access can alter its contents.
+
+The publisher atomically replaces one JSON file, including on clear or failed triage. Monitor nonzero exits separately. A failed write can leave the previous snapshot visible until it expires after 24 hours. Report time indicates when triage ran, independent of feed age. No scheduler is installed automatically.
+
 ## Triage semantics
 
 The triage command uses the existing conservative CPE correlation implementation and the CVE records in the selected intelligence snapshot.
@@ -128,6 +144,29 @@ The triage command uses the existing conservative CPE correlation implementation
 - Triage is bounded to 100,000 asset/CVE comparisons per invocation; larger workloads fail closed rather than consuming unbounded CPU or memory.
 
 Triage is read-only. It does not resolve DNS, contact an asset, create a network authorization, generate live probe requests, or dispatch an assessment. A later assessment requires independent operator target selection and a valid authorization manifest.
+
+## Administrator alerts
+
+Build the alert command once and preview it locally with the same snapshots used by `inventory-triage`.
+
+```sh
+cargo build --release -p stovecoil-cli --bin stovecoil-alerts
+./target/release/stovecoil-alerts ./state/inventory.json ./state/intelligence.json
+```
+
+For scheduled email on a host with mail-enabled cron, install the binary in a trusted directory and add these lines to the inventory operator's crontab. Replace the address and paths first. Use a restricted administrator mailbox because the digest contains internal identifiers.
+
+```cron
+MAILTO=admin@example.invalid
+15 7 * * * /usr/local/bin/stovecoil-alerts /var/lib/stovecoil/inventory.json /var/lib/stovecoil/intelligence.json
+```
+
+Cron sends command output through the host mail service. Verify mail routing with a harmless test message before relying on it. Schedule the run after intelligence sync finishes. The command reads local snapshots and does not check freshness, refresh feeds or contact nodes.
+
+- Each run reports only active assets with an `affected` match. It lists each asset/CVE pair once, highest review priority first. Unresolved matches stay visible in `inventory-triage`.
+- The digest includes the total and up to 100 rows. Unresolved affected findings repeat on each scheduled run. A quiet successful run means no affected matches in the supplied data.
+- Missing inputs, an empty CVE collection, lock errors and workloads above 100,000 comparisons produce an error and nonzero exit. Cron can also mail these diagnostics. Monitor scheduler and mail failures separately.
+- Without cron, route standard output to your existing notification service and handle standard error separately. The binary has no built-in mail transport.
 
 ## Current limitations
 
