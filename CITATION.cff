@@ -14,10 +14,10 @@ preferred-citation:
   authors:
   - family-names: Muralidhar
     given-names: Aditya
-  doi: 10.5281/zenodo.25617431
-  url: https://doi.org/10.5281/zenodo.25617431
-  version: '1.2'
-  date-published: '2026-12-25'
+  doi: 10.5281/zenodo.25901301
+  url: https://doi.org/10.5281/zenodo.25901301
+  version: '1.3'
+  date-published: '2027-01-02'
   publisher:
     name: Zenodo
   identifiers:
