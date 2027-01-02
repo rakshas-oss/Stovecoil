@@ -124,9 +124,11 @@ Read the [Rakshas-OSS research abstract](https://github.com/rakshas-oss/YuKKi-OS
 
 This project is part of Aditya Muralidhar's Rakshas-OSS open-science research program. Cite the exact publication version when referencing a specific manuscript.
 
-- **Research Program, v1.2** — [10.5281/zenodo.25617431](https://doi.org/10.5281/zenodo.25617431) ([all versions](https://doi.org/10.5281/zenodo.25182194)).
-- **Architectural Review and Reproducibility Assessment, v1.1** — [10.5281/zenodo.25617446](https://doi.org/10.5281/zenodo.25617446) ([all versions](https://doi.org/10.5281/zenodo.25461149)).
-- **The Conductor and the Fault Lines, v1.0** — [10.5281/zenodo.25621517](https://doi.org/10.5281/zenodo.25621517) (security, QoS and industrial-control boundaries).
+Latest editions (2 January 2027, CC BY 4.0):
+
+- **Research Program, v1.3** — [10.5281/zenodo.25901301](https://doi.org/10.5281/zenodo.25901301) ([all versions](https://doi.org/10.5281/zenodo.25182194)).
+- **Architectural Review and Reproducibility Assessment, v1.2** — [10.5281/zenodo.25901346](https://doi.org/10.5281/zenodo.25901346) ([all versions](https://doi.org/10.5281/zenodo.25461149)).
+- **The Conductor and the Fault Lines, v1.1** — [10.5281/zenodo.25901357](https://doi.org/10.5281/zenodo.25901357) ([all versions](https://doi.org/10.5281/zenodo.25621516)) (security, QoS and industrial-control boundaries).
 
 These are open-access research publications, not software-release DOIs, peer-review claims, security audits or evidence of physical hardware/industrial qualification.
 
